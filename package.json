@@ -1,0 +1,24 @@
+{
+  "name": "scene-lex-ext",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Local-first BYOK Chrome MV3 extension for situated scene vocabulary learning",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "node scripts/build.mjs",
+    "icons": "node scripts/generate-icons.mjs",
+    "verify": "npm run typecheck && npm test && npm run build && bash .agents/skills/doc-reconcile/scripts/check.sh"
+  },
+  "dependencies": {
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.0.287",
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0",
+    "vite": "^6.0.0",
+    "vitest": "^3.0.0"
+  }
+}

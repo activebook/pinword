@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SceneLex</title>
+    <link rel="stylesheet" href="./popup.css" />
+  </head>
+  <body>
+    <header class="hdr">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span>SceneLex</span>
+        <span class="badge-local">Local · BYOK</span>
+      </div>
+      <div class="quick-actions">
+        <button id="btn-sample" class="btn btn-amber" type="button">Try Sample Scene</button>
+        <button id="btn-region" class="btn btn-secondary" type="button">Select Area</button>
+      </div>
+    </header>
+
+    <nav class="tabs" role="tablist">
+      <button id="tab-deck" class="tab is-active" type="button" role="tab" aria-selected="true">
+        Deck (<span id="deck-count">0</span>)
+      </button>
+      <button id="tab-settings" class="tab" type="button" role="tab" aria-selected="false">
+        Settings
+      </button>
+    </nav>
+
+    <main>
+      <section id="panel-deck" class="panel is-active">
+        <div class="deck-toolbar">
+          <button id="btn-export-json" class="btn-mini" type="button">Export JSON</button>
+          <button id="btn-import-json" class="btn-mini" type="button">Import JSON</button>
+          <button id="btn-export-anki" class="btn-mini" type="button">Export Anki TSV</button>
+          <input id="input-import-file" type="file" accept="application/json,.json" hidden />
+        </div>
+        <div id="deck-status" class="status-line" hidden></div>
+        <div id="deck-list" class="deck-list"></div>
+      </section>
+
+      <section id="panel-settings" class="panel">
+        <form id="settings-form" class="form">
+          <div class="field">
+            <label for="provider">VLM Provider</label>
+            <select id="provider">
+              <option value="gemini">Google Gemini (native 0–1000 grounding)</option>
+              <option value="openai_compatible">OpenAI-Compatible (/chat/completions)</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="api-key">API Key (stored locally in chrome.storage.local)</label>
+            <div class="input-row">
+              <input id="api-key" type="password" autocomplete="off" placeholder="Paste your provider API key" />
+              <button id="btn-toggle-key" class="btn-mini" type="button">Show</button>
+            </div>
+          </div>
+
+          <div id="gemini-fields" class="field">
+            <label for="gemini-model">Gemini Model</label>
+            <input id="gemini-model" type="text" placeholder="gemini-2.5-flash" />
+          </div>
+
+          <div id="openai-fields" class="field-group" hidden>
+            <div class="field">
+              <label for="openai-base">Base URL</label>
+              <input id="openai-base" type="text" placeholder="https://api.openai.com/v1" />
+            </div>
+            <div class="field">
+              <label for="openai-model">Model</label>
+              <input id="openai-model" type="text" placeholder="gpt-4o-mini" />
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="target-lang">Target Language</label>
+              <input id="target-lang" type="text" placeholder="English" />
+            </div>
+            <div class="field">
+              <label for="native-lang">Native Language</label>
+              <input id="native-lang" type="text" placeholder="Simplified Chinese" />
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="cefr-level">Default Level</label>
+              <select id="cefr-level">
+                <option value="A1">A1</option>
+                <option value="A2">A2</option>
+                <option value="B1">B1</option>
+                <option value="B2">B2</option>
+                <option value="C1">C1</option>
+                <option value="C2">C2</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="reveal-mode">When Ready</label>
+              <select id="reveal-mode">
+                <option value="attention_aware">Attention-aware</option>
+                <option value="always_open">Always open modal</option>
+                <option value="pill_only">Ready pill only</option>
+              </select>
+            </div>
+          </div>
+
+          <label class="checkbox-row">
+            <input id="yt-btn-enabled" type="checkbox" />
+            <span>Show pin button inside YouTube player bar</span>
+          </label>
+
+          <button class="btn btn-primary" type="submit">Save Settings</button>
+          <div id="settings-status" class="status-line" hidden></div>
+          <p class="privacy-note">
+            No backend server. Images are sent directly from your browser to the provider you configure.
+          </p>
+        </form>
+      </section>
+    </main>
+
+    <script type="module" src="./popup.ts"></script>
+  </body>
+</html>

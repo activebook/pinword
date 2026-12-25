@@ -1,0 +1,97 @@
+import type {
+  AppError,
+  CefrLevel,
+  ExtensionSettings,
+  NormalizedBox,
+  Result,
+  SavedCard,
+  SceneAnalysis,
+  SceneAnnotation,
+} from '../core/schema';
+
+export interface CropRect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly devicePixelRatio: number;
+}
+
+export interface AnalyzeSuccessPayload {
+  readonly analysis: SceneAnalysis;
+  readonly imageDataUrl: string;
+  readonly cefrLevel: CefrLevel;
+  readonly targetLang: string;
+  readonly nativeLang: string;
+  readonly sourceUrl: string;
+  readonly sourceTitle: string;
+  readonly videoTimestampSec?: number;
+  readonly fromCache: boolean;
+}
+
+export type ContentToBgMessage =
+  | {
+      readonly kind: 'ANALYZE_IMAGE_URL';
+      readonly srcUrl: string;
+      readonly fallbackRect?: CropRect;
+      readonly cefrLevelOverride?: CefrLevel;
+      readonly sourceUrl: string;
+      readonly sourceTitle: string;
+      readonly subtitleContext?: string;
+      readonly videoTimestampSec?: number;
+    }
+  | {
+      readonly kind: 'ANALYZE_DATA_URL';
+      readonly imageDataUrl: string;
+      readonly cefrLevelOverride?: CefrLevel;
+      readonly sourceUrl: string;
+      readonly sourceTitle: string;
+      readonly subtitleContext?: string;
+      readonly videoTimestampSec?: number;
+    }
+  | {
+      readonly kind: 'CAPTURE_VISIBLE_RECT';
+      readonly rect: CropRect;
+      readonly cefrLevelOverride?: CefrLevel;
+      readonly sourceUrl: string;
+      readonly sourceTitle: string;
+      readonly subtitleContext?: string;
+      readonly videoTimestampSec?: number;
+    }
+  | {
+      readonly kind: 'SAVE_CARD';
+      readonly annotation: SceneAnnotation;
+      readonly imageDataUrl: string;
+      readonly targetLang: string;
+      readonly nativeLang: string;
+      readonly sourceUrl: string;
+      readonly sourceTitle: string;
+      readonly videoTimestampSec?: number;
+    }
+  | { readonly kind: 'DELETE_CARD'; readonly cardId: string }
+  | { readonly kind: 'LIST_CARDS' }
+  | { readonly kind: 'GET_SETTINGS' }
+  | { readonly kind: 'SAVE_SETTINGS'; readonly settings: ExtensionSettings }
+  | { readonly kind: 'MERGE_CARDS'; readonly cards: readonly SavedCard[] }
+  | { readonly kind: 'OPEN_DEMO_TAB' }
+  | { readonly kind: 'TRIGGER_POPUP_SETTINGS_HINT' };
+
+export type BgToContentMessage =
+  | { readonly kind: 'START_REGION_SELECT' }
+  | { readonly kind: 'CAPTURE_ACTIVE_VIDEO' }
+  | { readonly kind: 'TRIGGER_CONTEXT_CAPTURE'; readonly srcUrl?: string; readonly mediaType?: string }
+  | { readonly kind: 'SHOW_SAMPLE_SCENE' };
+
+export type AnalyzeResponse = Result<AnalyzeSuccessPayload, AppError>;
+export type CropAndAnalyzeResponse = AnalyzeResponse;
+export type SaveCardResponse = Result<SavedCard, AppError>;
+
+export interface MergeCardsResponse {
+  readonly addedCount: number;
+  readonly skippedCount: number;
+  readonly total: number;
+}
+
+export function isBoxValid(box: NormalizedBox): boolean {
+  return box.ymin < box.ymax && box.xmin < box.xmax;
+}

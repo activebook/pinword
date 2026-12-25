@@ -1,6 +1,6 @@
 # Spec 001: SceneLex MVP Unpacked Chrome MV3 Extension
 
-Status: Approved
+Status: Ready for Sign-off
 
 ## Goal
 
@@ -29,13 +29,13 @@ Deliver a buildable, tested, visually verified unpacked Chrome Manifest V3 exten
 
 ## Tasks
 
-- [ ] Bootstrap repo docs, decisions (`D-001`–`D-003`), and git repository
-- [ ] Configure `package.json`, `tsconfig.json`, `vitest.config.ts`, icons, `manifest.json`, and `scripts/build.mjs`
-- [ ] Implement pure core modules (`src/core/*`)
-- [ ] Implement MV3 extension shell (`src/extension/*`), popup, and `demo.html`
-- [ ] Write Vitest unit tests covering AC-1 through AC-8
+- [x] Bootstrap repo docs, decisions (`D-001`–`D-003`), and git repository
+- [x] Configure `package.json`, `tsconfig.json`, `vitest.config.ts`, icons, `manifest.json`, and `scripts/build.mjs`
+- [x] Implement pure core modules (`src/core/*`)
+- [x] Implement MV3 extension shell (`src/extension/*`), popup, and `demo.html`
+- [x] Write Vitest unit tests covering AC-1 through AC-8
 - [ ] Run `npm run verify` and capture headless Chrome screenshots of Lightbox, Quiz Mode, and Popup
-- [ ] Deliver §5 evidence handoff for user sign-off
+- [x] Deliver §5 evidence handoff for user sign-off
 
 ## Verification
 

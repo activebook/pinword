@@ -1,0 +1,130 @@
+import { z } from 'zod';
+
+export const CefrLevelSchema = z.enum(['A1', 'A2', 'B1', 'B2', 'C1', 'C2']);
+export type CefrLevel = z.infer<typeof CefrLevelSchema>;
+
+export const VocabCategorySchema = z.enum([
+  'object',
+  'part',
+  'material',
+  'action_state',
+]);
+export type VocabCategory = z.infer<typeof VocabCategorySchema>;
+
+export const NormalizedBoxSchema = z
+  .object({
+    ymin: z.number().finite().min(0).max(1),
+    xmin: z.number().finite().min(0).max(1),
+    ymax: z.number().finite().min(0).max(1),
+    xmax: z.number().finite().min(0).max(1),
+  })
+  .refine((b) => b.ymin < b.ymax && b.xmin < b.xmax, {
+    message: 'Bounding box must satisfy ymin < ymax and xmin < xmax',
+  });
+export type NormalizedBox = z.infer<typeof NormalizedBoxSchema>;
+
+export const SceneAnnotationSchema = z.object({
+  id: z.string().min(1),
+  box: NormalizedBoxSchema,
+  term: z.string().min(1),
+  lemma: z.string().min(1),
+  part_of_speech: z.string().min(1),
+  cefr_level: CefrLevelSchema,
+  pronunciation_ipa: z.string(),
+  native_translation: z.string().min(1),
+  example_sentence: z.string().min(1),
+  category: VocabCategorySchema,
+  pedagogical_priority: z.number().finite().min(0).max(1),
+  confidence: z.number().finite().min(0).max(1),
+});
+export type SceneAnnotation = z.infer<typeof SceneAnnotationSchema>;
+
+export const SceneSummarySchema = z.object({
+  summary_target_lang: z.string().min(1),
+  summary_native_lang: z.string().min(1),
+  detected_setting: z.string().min(1),
+});
+
+export const SceneAnalysisSchema = z.object({
+  schema_version: z.literal('1.0'),
+  scene: SceneSummarySchema,
+  annotations: z.array(SceneAnnotationSchema),
+});
+export type SceneAnalysis = z.infer<typeof SceneAnalysisSchema>;
+
+export const SavedCardSchema = z.object({
+  id: z.string().min(1),
+  created_at: z.string().min(1),
+  term: z.string().min(1),
+  lemma: z.string().min(1),
+  part_of_speech: z.string().min(1),
+  cefr_level: CefrLevelSchema,
+  pronunciation_ipa: z.string(),
+  native_translation: z.string().min(1),
+  example_sentence: z.string().min(1),
+  category: VocabCategorySchema,
+  target_lang: z.string().min(1),
+  native_lang: z.string().min(1),
+  thumbnail_data_url: z.string(),
+  source_url: z.string(),
+  source_title: z.string(),
+  video_timestamp_sec: z.number().int().nonnegative().optional(),
+  box: NormalizedBoxSchema,
+});
+export type SavedCard = z.infer<typeof SavedCardSchema>;
+
+export const ExportArchiveV1Schema = z.object({
+  schema_version: z.literal('1.0'),
+  exported_at: z.string().min(1),
+  cards: z.array(SavedCardSchema),
+});
+export type ExportArchiveV1 = z.infer<typeof ExportArchiveV1Schema>;
+
+export const ProviderKindSchema = z.enum(['gemini', 'openai_compatible']);
+export type ProviderKind = z.infer<typeof ProviderKindSchema>;
+
+export const RevealModeSchema = z.enum([
+  'attention_aware',
+  'always_open',
+  'pill_only',
+]);
+export type RevealMode = z.infer<typeof RevealModeSchema>;
+
+export const ExtensionSettingsSchema = z.object({
+  provider: ProviderKindSchema.default('gemini'),
+  apiKey: z.string().default(''),
+  geminiModel: z.string().min(1).default('gemini-2.5-flash'),
+  openaiBaseUrl: z.string().min(1).default('https://api.openai.com/v1'),
+  openaiModel: z.string().min(1).default('gpt-4o-mini'),
+  targetLang: z.string().min(1).default('English'),
+  nativeLang: z.string().min(1).default('Simplified Chinese'),
+  cefrLevel: CefrLevelSchema.default('B1'),
+  revealMode: RevealModeSchema.default('attention_aware'),
+  maxItems: z.number().int().min(3).max(12).default(8),
+  youtubeButtonEnabled: z.boolean().default(true),
+});
+export type ExtensionSettings = z.infer<typeof ExtensionSettingsSchema>;
+
+export const DEFAULT_SETTINGS: ExtensionSettings = ExtensionSettingsSchema.parse({});
+
+export type AppError =
+  | { readonly kind: 'missing_key'; readonly message: string }
+  | { readonly kind: 'auth_failed'; readonly status: number; readonly message: string }
+  | { readonly kind: 'rate_limited'; readonly status: number; readonly message: string }
+  | { readonly kind: 'network'; readonly message: string }
+  | { readonly kind: 'invalid_response'; readonly message: string }
+  | { readonly kind: 'drm_protected'; readonly message: string }
+  | { readonly kind: 'capture_failed'; readonly message: string }
+  | { readonly kind: 'empty_scene'; readonly message: string };
+
+export type Result<T, E> =
+  | { readonly kind: 'ok'; readonly value: T }
+  | { readonly kind: 'err'; readonly error: E };
+
+export function ok<T>(value: T): Result<T, never> {
+  return { kind: 'ok', value };
+}
+
+export function err<E>(error: E): Result<never, E> {
+  return { kind: 'err', error };
+}
