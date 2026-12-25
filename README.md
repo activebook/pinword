@@ -1,0 +1,38 @@
+# SceneLex
+
+**SceneLex** is a local-first Chrome extension (Manifest V3) that turns web images, news photographs, screenshots, and paused HTML5/YouTube video frames into interactive, pinned vocabulary cards tailored to your target language and CEFR level.
+
+## Features
+
+- **Right-click image or video capture:** Works on standard `<img>` elements, overlaid news photos, CSS backgrounds, HTML5 `<video>`, and YouTube (control-bar pin button, hotkey, or double right-click).
+- **Area selection tool:** Drag a rectangle around any region on screen with `Alt+Shift+L` or the context menu.
+- **Flow-preserving overlay:** Non-blocking corner status pill with attention-aware reveal into a centered two-zone Lightbox—never squishes the page into a side panel.
+- **Interactive learning:** Collision-free vocabulary pins, hover bounding boxes, `speechSynthesis` pronunciation, Quiz Mode (`?` masks), CEFR level switcher, and contextual example sentences.
+- **Local-first & BYOK:** Bring your own Gemini or OpenAI-compatible API key. Settings and saved flashcards stay locally in your browser with idempotent JSON backup/restore and Anki TSV export.
+- **Zero-key preview:** Includes a built-in illustrated café sample scene accessible from the popup before adding any API key.
+
+## Build & Install (Unpacked)
+
+1. Install dependencies and build:
+   ```bash
+   npm install
+   npm run build
+   ```
+2. Open `chrome://extensions` in Google Chrome.
+3. Enable **Developer mode** (top-right).
+4. Click **Load unpacked** and select the `dist/` folder inside this repository.
+
+## Quick Usage
+
+- Click the **SceneLex** toolbar icon → **Try Sample Scene** to explore the interactive Lightbox immediately.
+- Open **Settings** in the popup to paste a Gemini or OpenAI-compatible API key and pick your target language, native language, and CEFR level (`A1`–`C2`).
+- Right-click any image → **Pin vocabulary in this image**.
+- On any HTML5 video (or double right-click on YouTube) → **Pin vocabulary in this video frame**, click the pin icon in the YouTube control bar, or press `Alt+Shift+V`.
+- Press `Alt+Shift+L` (or right-click page → **Select area to learn vocabulary**) to drag-select any screen region.
+- Inside the Lightbox: `←`/`→` switch pins, `Space` plays audio, `Q` toggles Quiz Mode, `Esc` closes.
+
+## Development
+
+```bash
+npm run verify   # runs typecheck, Vitest unit tests, Vite build, and doc checks
+```
