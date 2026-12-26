@@ -1,4 +1,8 @@
-import { solveLabelLayout } from '../../core/geometry';
+import {
+  solveSurroundingCallouts,
+  type PixelRect,
+  type SurroundingCallout,
+} from '../../core/geometry';
 import {
   CefrLevelSchema,
   type AppError,
@@ -18,6 +22,30 @@ export interface ErrorPillCallbacks {
   readonly onRetry?: () => void;
   readonly onOpenSample: () => void;
   readonly onDismiss: () => void;
+}
+
+interface LightboxRefs {
+  readonly summaryTag: HTMLSpanElement;
+  readonly summaryText: HTMLSpanElement;
+  readonly quizBtn: HTMLButtonElement;
+  readonly diagram: HTMLDivElement;
+  readonly imageFrame: HTMLDivElement;
+  readonly stageImg: HTMLImageElement;
+  readonly svgLayer: SVGSVGElement;
+  readonly bboxHighlight: HTMLDivElement;
+  readonly dotsLayer: HTMLDivElement;
+  readonly railsLayer: HTMLDivElement;
+  readonly tray: HTMLDivElement;
+  readonly inspectorTop: HTMLDivElement;
+  readonly saveBtn: HTMLButtonElement;
+  readonly navCount: HTMLSpanElement;
+  readonly dotMap: Map<string, HTMLButtonElement>;
+  readonly calloutMap: Map<string, HTMLButtonElement>;
+  readonly calloutTextMap: Map<string, HTMLSpanElement>;
+  readonly lineMap: Map<string, SVGPolylineElement>;
+  readonly trayCalloutMap: Map<string, HTMLButtonElement>;
+  readonly trayTextMap: Map<string, HTMLSpanElement>;
+  calloutData: SurroundingCallout[];
 }
 
 const HOST_ID = 'pinword-shadow-host';
@@ -40,6 +68,52 @@ function speakText(text: string): void {
   }
 }
 
+function computeCenteredImageRect(
+  stageWidth: number,
+  stageHeight: number,
+  naturalWidth: number,
+  naturalHeight: number,
+  layoutModeHint: 'rails' | 'tray',
+): PixelRect {
+  const aspect = naturalWidth > 0 && naturalHeight > 0 ? naturalWidth / naturalHeight : 4 / 3;
+  const maxW = layoutModeHint === 'rails' ? Math.max(180, Math.min(stageWidth * 0.52, stageWidth - 360)) : Math.max(180, stageWidth - 36);
+  const maxH = Math.max(160, stageHeight - 40);
+
+  let width = maxW;
+  let height = width / aspect;
+  if (height > maxH) {
+    height = maxH;
+    width = height * aspect;
+  }
+
+  // Gently prevent tiny square icons from floating miniscule on large monitors
+  const left = Math.round((stageWidth - width) / 2);
+  const top = Math.round((stageHeight - height) / 2);
+  return { left, top, width: Math.round(width), height: Math.round(height) };
+}
+
+function appendHighlightedExample(container: HTMLElement, sentence: string, term: string, lemma: string): void {
+  const candidates = [term.trim(), lemma.trim()].filter((s) => s.length >= 2);
+  if (candidates.length === 0) {
+    container.textContent = sentence;
+    return;
+  }
+  const escaped = candidates.map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const regex = new RegExp(`(${escaped.join('|')})`, 'gi');
+  const parts = sentence.split(regex);
+  parts.forEach((part, idx) => {
+    if (!part) return;
+    if (idx % 2 === 1) {
+      const mark = document.createElement('mark');
+      mark.className = 'sl-mark';
+      mark.textContent = part;
+      container.append(mark);
+    } else {
+      container.append(document.createTextNode(part));
+    }
+  });
+}
+
 export class PinwordOverlay {
   private host: HTMLDivElement | null = null;
   private shadow: ShadowRoot | null = null;
@@ -48,10 +122,12 @@ export class PinwordOverlay {
   private keyHandler: ((event: KeyboardEvent) => void) | null = null;
 
   private activePayload: AnalyzeSuccessPayload | null = null;
+  private refs: LightboxRefs | null = null;
   private activeIndex = 0;
   private quizMode = false;
   private revealedIds = new Set<string>();
   private savedIds = new Set<string>();
+  private savingInFlight = false;
   private showNativeSummary = false;
   private currentCallbacks: LightboxCallbacks | null = null;
 
@@ -62,14 +138,14 @@ export class PinwordOverlay {
 
     const host = document.createElement('div');
     host.id = HOST_ID;
-    host.style.cssText = 'all:initial;position:fixed;z-index:2147483647;inset:0;pointer-events:none;';
+    host.style.cssText = 'position:fixed;z-index:2147483647;inset:0;pointer-events:none;';
     const shadow = host.attachShadow({ mode: 'open' });
 
     const style = document.createElement('style');
     style.textContent = overlayStyles;
 
     const layer = document.createElement('div');
-    layer.style.cssText = 'pointer-events:auto;';
+    layer.className = 'sl-root';
 
     shadow.append(style, layer);
     document.documentElement.append(host);
@@ -87,6 +163,7 @@ export class PinwordOverlay {
       window.removeEventListener('keydown', this.keyHandler, true);
       this.keyHandler = null;
     }
+    this.refs = null;
     if (this.layerRoot) {
       this.layerRoot.replaceChildren();
     }
@@ -172,8 +249,7 @@ export class PinwordOverlay {
     title.className = 'sl-pill-title';
     const dot = document.createElement('span');
     dot.className = 'sl-dot-ready';
-    const count = payload.analysis.annotations.length;
-    title.append(dot, document.createTextNode(`${count} words ready`));
+    title.append(dot, document.createTextNode(`${payload.analysis.annotations.length} words ready`));
 
     const sub = document.createElement('div');
     sub.className = 'sl-pill-sub';
@@ -285,10 +361,11 @@ export class PinwordOverlay {
     this.activeIndex = 0;
     this.quizMode = initialQuizMode;
     this.revealedIds.clear();
+    this.savingInFlight = false;
     this.showNativeSummary = false;
     this.currentCallbacks = callbacks;
 
-    this.renderLightbox();
+    this.mountLightboxOnce();
 
     this.keyHandler = (event: KeyboardEvent) => {
       if (!this.activePayload) return;
@@ -302,20 +379,16 @@ export class PinwordOverlay {
       } else if (event.key === 'ArrowRight') {
         event.preventDefault();
         event.stopPropagation();
-        this.activeIndex = (this.activeIndex + 1) % total;
-        this.renderLightbox();
+        this.selectPin((this.activeIndex + 1) % total);
       } else if (event.key === 'ArrowLeft') {
         event.preventDefault();
         event.stopPropagation();
-        this.activeIndex = (this.activeIndex - 1 + total) % total;
-        this.renderLightbox();
+        this.selectPin((this.activeIndex - 1 + total) % total);
       } else if (event.key === 'q' || event.key === 'Q') {
         if (event.target instanceof HTMLSelectElement || event.target instanceof HTMLInputElement) return;
         event.preventDefault();
         event.stopPropagation();
-        this.quizMode = !this.quizMode;
-        this.revealedIds.clear();
-        this.renderLightbox();
+        this.toggleQuizMode();
       } else if (event.key === ' ') {
         if (event.target instanceof HTMLButtonElement || event.target instanceof HTMLSelectElement) return;
         event.preventDefault();
@@ -329,19 +402,37 @@ export class PinwordOverlay {
     window.addEventListener('keydown', this.keyHandler, true);
   }
 
-  private renderLightbox(): void {
+  private selectPin(index: number, revealIfQuiz: boolean = false): void {
+    if (!this.activePayload) return;
+    const annotations = this.activePayload.analysis.annotations;
+    const next = annotations[index];
+    if (!next) return;
+
+    const changed = index !== this.activeIndex;
+    this.activeIndex = index;
+    if (revealIfQuiz && this.quizMode && !this.revealedIds.has(next.id)) {
+      this.revealedIds.add(next.id);
+      this.syncAllState();
+      return;
+    }
+    if (changed) {
+      this.syncAllState();
+    }
+  }
+
+  private toggleQuizMode(): void {
+    this.quizMode = !this.quizMode;
+    this.revealedIds.clear();
+    this.syncAllState();
+  }
+
+  private mountLightboxOnce(): void {
     const payload = this.activePayload;
     const callbacks = this.currentCallbacks;
     if (!payload || !callbacks) return;
 
     const root = this.ensureRoot();
-    this.resizeObserver?.disconnect();
-    this.resizeObserver = null;
     root.replaceChildren();
-
-    const annotations = payload.analysis.annotations;
-    const active = annotations[this.activeIndex] ?? annotations[0];
-    if (!active) return;
 
     const backdrop = document.createElement('div');
     backdrop.className = 'sl-modal-backdrop';
@@ -389,27 +480,18 @@ export class PinwordOverlay {
     summaryBtn.title = 'Click to toggle target / native scene summary';
     const summaryTag = document.createElement('span');
     summaryTag.className = 'sl-summary-tag';
-    summaryTag.textContent = this.showNativeSummary ? 'Native' : 'Scene';
     const summaryText = document.createElement('span');
     summaryText.className = 'sl-summary-text';
-    summaryText.textContent = this.showNativeSummary
-      ? payload.analysis.scene.summary_native_lang
-      : payload.analysis.scene.summary_target_lang;
     summaryBtn.append(summaryTag, summaryText);
     summaryBtn.addEventListener('click', () => {
       this.showNativeSummary = !this.showNativeSummary;
-      this.renderLightbox();
+      this.syncTopbarSummary();
     });
 
     const quizBtn = document.createElement('button');
     quizBtn.type = 'button';
-    quizBtn.className = this.quizMode ? 'sl-quiz-toggle is-active' : 'sl-quiz-toggle';
-    quizBtn.textContent = this.quizMode ? '? Quiz On' : 'Quiz Mode';
-    quizBtn.addEventListener('click', () => {
-      this.quizMode = !this.quizMode;
-      this.revealedIds.clear();
-      this.renderLightbox();
-    });
+    quizBtn.className = 'sl-quiz-toggle';
+    quizBtn.addEventListener('click', () => this.toggleQuizMode());
 
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
@@ -427,125 +509,366 @@ export class PinwordOverlay {
     }
     topbar.append(quizBtn, closeBtn);
 
-    // Body: Left Hero Stage + Right Active Word Card
+    // Body: Diagram Pane (Left) + Active Word Card (Right)
     const body = document.createElement('div');
     body.className = 'sl-body';
 
-    const stageWrap = document.createElement('div');
-    stageWrap.className = 'sl-stage-wrap';
+    const diagramPane = document.createElement('div');
+    diagramPane.className = 'sl-diagram-pane';
 
-    const stage = document.createElement('div');
-    stage.className = 'sl-stage';
+    const diagram = document.createElement('div');
+    diagram.className = 'sl-diagram';
 
-    const img = document.createElement('img');
-    img.className = 'sl-stage-img';
-    img.src = payload.imageDataUrl;
-    img.alt = payload.analysis.scene.summary_target_lang;
+    const imageFrame = document.createElement('div');
+    imageFrame.className = 'sl-image-frame';
 
-    const svgLayer = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svgLayer.setAttribute('class', 'sl-svg-layer');
+    const stageImg = document.createElement('img');
+    stageImg.className = 'sl-stage-img';
+    stageImg.src = payload.imageDataUrl;
+    stageImg.alt = payload.analysis.scene.summary_target_lang;
 
     const bboxHighlight = document.createElement('div');
     bboxHighlight.className = 'sl-bbox-highlight';
 
-    const pinsLayer = document.createElement('div');
-    pinsLayer.style.cssText = 'position:absolute;inset:0;';
+    imageFrame.append(stageImg, bboxHighlight);
 
-    stage.append(img, svgLayer, bboxHighlight, pinsLayer);
-    stageWrap.append(stage);
+    const svgLayer = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svgLayer.setAttribute('class', 'sl-svg-layer');
 
-    const drawPins = () => {
-      const rect = img.getBoundingClientRect();
-      const cw = rect.width;
-      const ch = rect.height;
-      if (cw < 40 || ch < 40) return;
+    const dotsLayer = document.createElement('div');
+    dotsLayer.className = 'sl-dots-layer';
 
-      svgLayer.setAttribute('viewBox', `0 0 ${cw} ${ch}`);
-      svgLayer.replaceChildren();
-      pinsLayer.replaceChildren();
+    const railsLayer = document.createElement('div');
+    railsLayer.className = 'sl-rails-layer';
 
-      const placed = solveLabelLayout(annotations, {
-        canvasWidth: cw,
-        canvasHeight: ch,
-        quizMode: this.quizMode && this.revealedIds.size < annotations.length,
-      });
+    diagram.append(imageFrame, svgLayer, dotsLayer, railsLayer);
 
-      const activePlaced = placed.find((p) => p.annotationId === active.id);
-      if (activePlaced) {
-        bboxHighlight.style.display = 'block';
-        bboxHighlight.style.left = `${activePlaced.boxRect.left}px`;
-        bboxHighlight.style.top = `${activePlaced.boxRect.top}px`;
-        bboxHighlight.style.width = `${activePlaced.boxRect.width}px`;
-        bboxHighlight.style.height = `${activePlaced.boxRect.height}px`;
-      } else {
-        bboxHighlight.style.display = 'none';
-      }
+    const tray = document.createElement('div');
+    tray.className = 'sl-tray';
 
-      for (const pin of placed) {
-        const ann = annotations.find((a) => a.id === pin.annotationId);
-        if (!ann) continue;
-        const isActive = ann.id === active.id;
-        const isHidden = this.quizMode && !this.revealedIds.has(ann.id);
-
-        if (pin.needsLeaderLine || isActive) {
-          const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-          line.setAttribute('x1', String(pin.anchorX));
-          line.setAttribute('y1', String(pin.anchorY));
-          line.setAttribute('x2', String(pin.pillX + pin.pillWidth / 2));
-          line.setAttribute('y2', String(pin.pillY + pin.pillHeight / 2));
-          line.setAttribute('stroke', isActive ? '#f59e0b' : 'rgba(226,232,240,0.68)');
-          line.setAttribute('stroke-width', isActive ? '2.2' : '1.4');
-          line.setAttribute('stroke-dasharray', isActive ? '' : '3 3');
-          svgLayer.append(line);
-
-          const anchorDot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-          anchorDot.setAttribute('cx', String(pin.anchorX));
-          anchorDot.setAttribute('cy', String(pin.anchorY));
-          anchorDot.setAttribute('r', isActive ? '4.5' : '3');
-          anchorDot.setAttribute('fill', isActive ? '#f59e0b' : '#f8fafc');
-          anchorDot.setAttribute('stroke', '#0f172a');
-          anchorDot.setAttribute('stroke-width', '1.5');
-          svgLayer.append(anchorDot);
-        }
-
-        const pillBtn = document.createElement('button');
-        pillBtn.type = 'button';
-        pillBtn.className = 'sl-pin-pill';
-        if (isActive) pillBtn.classList.add('is-active');
-        if (isHidden) pillBtn.classList.add('is-quiz-hidden');
-        pillBtn.style.left = `${pin.pillX}px`;
-        pillBtn.style.top = `${pin.pillY}px`;
-        pillBtn.style.maxWidth = `${Math.max(54, cw - 12)}px`;
-
-        const num = document.createElement('span');
-        num.className = 'sl-pin-num';
-        num.textContent = String(pin.index);
-
-        const label = document.createElement('span');
-        label.textContent = isHidden ? '?' : ann.term;
-        pillBtn.append(num, label);
-
-        pillBtn.addEventListener('click', () => {
-          const targetIdx = annotations.findIndex((a) => a.id === ann.id);
-          if (targetIdx >= 0) {
-            this.activeIndex = targetIdx;
-            if (this.quizMode && isHidden) {
-              this.revealedIds.add(ann.id);
-            }
-            this.renderLightbox();
-          }
-        });
-
-        pinsLayer.append(pillBtn);
-      }
-    };
+    diagramPane.append(diagram, tray);
 
     // Right Active Word Card
     const inspector = document.createElement('aside');
     inspector.className = 'sl-inspector';
 
-    const cardTop = document.createElement('div');
-    cardTop.className = 'sl-card-top';
+    const inspectorTop = document.createElement('div');
+    inspectorTop.className = 'sl-card-top';
+
+    const footer = document.createElement('div');
+    footer.className = 'sl-card-footer';
+
+    const saveBtn = document.createElement('button');
+    saveBtn.type = 'button';
+    saveBtn.className = 'sl-save-btn';
+    saveBtn.addEventListener('click', async () => {
+      if (!this.activePayload || this.savingInFlight) return;
+      const active = this.activePayload.analysis.annotations[this.activeIndex];
+      if (!active || this.savedIds.has(active.id)) return;
+      this.savingInFlight = true;
+      saveBtn.textContent = 'Saving…';
+      const ok = await callbacks.onSaveCard(active, this.activePayload);
+      this.savingInFlight = false;
+      if (ok) {
+        this.savedIds.add(active.id);
+      } else {
+        saveBtn.textContent = 'Save failed · Retry';
+      }
+      this.syncAllState();
+    });
+
+    const navRow = document.createElement('div');
+    navRow.className = 'sl-nav-row';
+    const prevBtn = document.createElement('button');
+    prevBtn.type = 'button';
+    prevBtn.className = 'sl-nav-btn';
+    prevBtn.textContent = '← Prev';
+    prevBtn.addEventListener('click', () => {
+      const total = payload.analysis.annotations.length;
+      this.selectPin((this.activeIndex - 1 + total) % total);
+    });
+    const navCount = document.createElement('span');
+    navCount.className = 'sl-nav-count';
+    const nextBtn = document.createElement('button');
+    nextBtn.type = 'button';
+    nextBtn.className = 'sl-nav-btn';
+    nextBtn.textContent = 'Next →';
+    nextBtn.addEventListener('click', () => {
+      const total = payload.analysis.annotations.length;
+      this.selectPin((this.activeIndex + 1) % total);
+    });
+    navRow.append(prevBtn, navCount, nextBtn);
+
+    const kbdHint = document.createElement('div');
+    kbdHint.className = 'sl-kbd-hint';
+    kbdHint.textContent = 'Hover or click dots · ←/→ · Space listen · Q quiz · Esc';
+
+    footer.append(saveBtn, navRow, kbdHint);
+    inspector.append(inspectorTop, footer);
+
+    body.append(diagramPane, inspector);
+    modal.append(topbar, body);
+    backdrop.append(modal);
+    root.append(backdrop);
+
+    this.refs = {
+      summaryTag,
+      summaryText,
+      quizBtn,
+      diagram,
+      imageFrame,
+      stageImg,
+      svgLayer,
+      bboxHighlight,
+      dotsLayer,
+      railsLayer,
+      tray,
+      inspectorTop,
+      saveBtn,
+      navCount,
+      dotMap: new Map(),
+      calloutMap: new Map(),
+      calloutTextMap: new Map(),
+      lineMap: new Map(),
+      trayCalloutMap: new Map(),
+      trayTextMap: new Map(),
+      calloutData: [],
+    };
+
+    const runLayout = () => this.layoutDiagramGeometry();
+    stageImg.addEventListener('load', runLayout, { once: true });
+    if (stageImg.complete) {
+      requestAnimationFrame(runLayout);
+    }
+
+    this.resizeObserver = new ResizeObserver(() => runLayout());
+    this.resizeObserver.observe(diagram);
+
+    this.syncTopbarSummary();
+    this.syncInspector();
+  }
+
+  private layoutDiagramGeometry(): void {
+    const refs = this.refs;
+    const payload = this.activePayload;
+    if (!refs || !payload) return;
+
+    const stageW = refs.diagram.clientWidth;
+    const stageH = refs.diagram.clientHeight;
+    if (stageW < 80 || stageH < 80) return;
+
+    const natW = refs.stageImg.naturalWidth || 960;
+    const natH = refs.stageImg.naturalHeight || 600;
+    const annotations = payload.analysis.annotations;
+
+    // First try side-rail mode with generous gutters for callout cards
+    const canTryRails = stageW >= 620;
+    let imageRect = computeCenteredImageRect(stageW, stageH, natW, natH, canTryRails ? 'rails' : 'tray');
+    let result = solveSurroundingCallouts(annotations, {
+      stageWidth: stageW,
+      stageHeight: stageH,
+      imageRect,
+      calloutHeight: 38,
+      minRailWidth: 140,
+      maxRailWidth: 230,
+      connectorGap: 26,
+      gap: 10,
+      padding: 14,
+    });
+
+    if (result.layoutMode === 'tray' && canTryRails) {
+      imageRect = computeCenteredImageRect(stageW, stageH, natW, natH, 'tray');
+      result = solveSurroundingCallouts(annotations, {
+        stageWidth: stageW,
+        stageHeight: stageH,
+        imageRect,
+        calloutHeight: 34,
+      });
+    }
+
+    refs.calloutData = result.callouts;
+
+    // Position the image frame inside diagram stage
+    refs.imageFrame.style.left = `${imageRect.left}px`;
+    refs.imageFrame.style.top = `${imageRect.top}px`;
+    refs.imageFrame.style.width = `${imageRect.width}px`;
+    refs.imageFrame.style.height = `${imageRect.height}px`;
+
+    // Rebuild geometry elements only on mount/resize (NEVER on pin click!)
+    refs.svgLayer.setAttribute('viewBox', `0 0 ${stageW} ${stageH}`);
+    refs.svgLayer.replaceChildren();
+    refs.dotsLayer.replaceChildren();
+    refs.railsLayer.replaceChildren();
+    refs.tray.replaceChildren();
+    refs.dotMap.clear();
+    refs.calloutMap.clear();
+    refs.calloutTextMap.clear();
+    refs.lineMap.clear();
+    refs.trayCalloutMap.clear();
+    refs.trayTextMap.clear();
+
+    const useTray = result.layoutMode === 'tray';
+    refs.tray.classList.toggle('is-visible', useTray);
+
+    result.callouts.forEach((item, listIdx) => {
+      const ann = annotations.find((a) => a.id === item.annotationId);
+      if (!ann) return;
+
+      // Clean numbered dot ON the image (zero text over the photo)
+      const dot = document.createElement('button');
+      dot.type = 'button';
+      dot.className = 'sl-pin-dot';
+      dot.style.left = `${item.anchorX}px`;
+      dot.style.top = `${item.anchorY}px`;
+      dot.textContent = String(item.index);
+      dot.setAttribute('aria-label', `Pin ${item.index}`);
+      dot.addEventListener('pointerenter', () => this.selectPin(listIdx, false));
+      dot.addEventListener('click', () => this.selectPin(listIdx, true));
+      refs.dotsLayer.append(dot);
+      refs.dotMap.set(ann.id, dot);
+
+      if (!useTray) {
+        // Elbow SVG polyline connecting dot on image -> surrounding callout card
+        const polyline = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+        const pts = item.elbowPoints.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+        polyline.setAttribute('points', pts);
+        polyline.setAttribute('class', 'sl-leader-line');
+        refs.svgLayer.append(polyline);
+        refs.lineMap.set(ann.id, polyline);
+
+        // Surrounding word callout card in left or right rail
+        const callout = document.createElement('button');
+        callout.type = 'button';
+        callout.className = 'sl-callout';
+        callout.style.left = `${item.calloutX}px`;
+        callout.style.top = `${item.calloutY}px`;
+        callout.style.width = `${item.calloutWidth}px`;
+        callout.style.height = `${item.calloutHeight}px`;
+
+        const num = document.createElement('span');
+        num.className = 'sl-callout-num';
+        num.textContent = String(item.index);
+
+        const text = document.createElement('span');
+        text.className = 'sl-callout-text';
+
+        const savedDot = document.createElement('span');
+        savedDot.className = 'sl-callout-saved';
+        savedDot.title = 'Saved to Deck';
+
+        callout.append(num, text, savedDot);
+        callout.addEventListener('pointerenter', () => this.selectPin(listIdx, false));
+        callout.addEventListener('click', () => this.selectPin(listIdx, true));
+        refs.railsLayer.append(callout);
+        refs.calloutMap.set(ann.id, callout);
+        refs.calloutTextMap.set(ann.id, text);
+      } else {
+        // Narrow viewport: chip tray cleanly below image
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'sl-callout';
+        const num = document.createElement('span');
+        num.className = 'sl-callout-num';
+        num.textContent = String(item.index);
+        const text = document.createElement('span');
+        text.className = 'sl-callout-text';
+        const savedDot = document.createElement('span');
+        savedDot.className = 'sl-callout-saved';
+        chip.append(num, text, savedDot);
+        chip.addEventListener('pointerenter', () => this.selectPin(listIdx, false));
+        chip.addEventListener('click', () => this.selectPin(listIdx, true));
+        refs.tray.append(chip);
+        refs.trayCalloutMap.set(ann.id, chip);
+        refs.trayTextMap.set(ann.id, text);
+      }
+    });
+
+    this.syncAllState();
+  }
+
+  private syncTopbarSummary(): void {
+    const refs = this.refs;
+    const payload = this.activePayload;
+    if (!refs || !payload) return;
+
+    refs.summaryTag.textContent = this.showNativeSummary ? 'Native' : 'Scene';
+    refs.summaryText.textContent = this.showNativeSummary
+      ? payload.analysis.scene.summary_native_lang
+      : payload.analysis.scene.summary_target_lang;
+    refs.quizBtn.classList.toggle('is-active', this.quizMode);
+    refs.quizBtn.textContent = this.quizMode ? '? Quiz On' : 'Quiz Mode';
+  }
+
+  private syncAllState(): void {
+    this.syncTopbarSummary();
+    this.syncPinsVisualState();
+    this.syncInspector();
+  }
+
+  private syncPinsVisualState(): void {
+    const refs = this.refs;
+    const payload = this.activePayload;
+    if (!refs || !payload) return;
+
+    const annotations = payload.analysis.annotations;
+    const active = annotations[this.activeIndex];
+    if (!active) return;
+
+    const imgW = refs.imageFrame.clientWidth;
+    const imgH = refs.imageFrame.clientHeight;
+    if (imgW > 0 && imgH > 0) {
+      refs.bboxHighlight.style.left = `${active.box.xmin * imgW}px`;
+      refs.bboxHighlight.style.top = `${active.box.ymin * imgH}px`;
+      refs.bboxHighlight.style.width = `${Math.max(4, (active.box.xmax - active.box.xmin) * imgW)}px`;
+      refs.bboxHighlight.style.height = `${Math.max(4, (active.box.ymax - active.box.ymin) * imgH)}px`;
+    }
+
+    for (const ann of annotations) {
+      const isActive = ann.id === active.id;
+      const isHidden = this.quizMode && !this.revealedIds.has(ann.id);
+      const isSaved = this.savedIds.has(ann.id);
+
+      const dot = refs.dotMap.get(ann.id);
+      if (dot) {
+        dot.classList.toggle('is-active', isActive);
+      }
+
+      const line = refs.lineMap.get(ann.id);
+      if (line) {
+        line.classList.toggle('is-active', isActive);
+        line.classList.toggle('is-dim', !isActive);
+      }
+
+      const callout = refs.calloutMap.get(ann.id);
+      const calloutText = refs.calloutTextMap.get(ann.id);
+      if (callout && calloutText) {
+        callout.classList.toggle('is-active', isActive);
+        callout.classList.toggle('is-quiz-hidden', isHidden);
+        callout.classList.toggle('is-saved', isSaved);
+        calloutText.textContent = isHidden ? '???' : ann.term;
+      }
+
+      const trayChip = refs.trayCalloutMap.get(ann.id);
+      const trayText = refs.trayTextMap.get(ann.id);
+      if (trayChip && trayText) {
+        trayChip.classList.toggle('is-active', isActive);
+        trayChip.classList.toggle('is-quiz-hidden', isHidden);
+        trayChip.classList.toggle('is-saved', isSaved);
+        trayText.textContent = isHidden ? '???' : ann.term;
+      }
+    }
+  }
+
+  private syncInspector(): void {
+    const refs = this.refs;
+    const payload = this.activePayload;
+    if (!refs || !payload) return;
+
+    const annotations = payload.analysis.annotations;
+    const active = annotations[this.activeIndex];
+    if (!active) return;
+
+    refs.inspectorTop.replaceChildren();
 
     const metaRow = document.createElement('div');
     metaRow.className = 'sl-meta-row';
@@ -556,18 +879,17 @@ export class PinwordOverlay {
     catChip.className = 'sl-chip sl-chip-cat';
     catChip.textContent = `${active.part_of_speech} · ${active.category.replace('_', ' ')}`;
     metaRow.append(cefrChip, catChip);
-
-    cardTop.append(metaRow);
+    refs.inspectorTop.append(metaRow);
 
     const activeHidden = this.quizMode && !this.revealedIds.has(active.id);
     if (activeHidden) {
       const maskCard = document.createElement('div');
       maskCard.className = 'sl-quiz-mask-card';
       const promptMsg = document.createElement('div');
-      promptMsg.textContent = `Guess the highlighted #${this.activeIndex + 1} term in ${payload.targetLang}.`;
+      promptMsg.textContent = `Guess pin #${this.activeIndex + 1} in ${payload.targetLang}.`;
       const hintLine = document.createElement('div');
       hintLine.style.color = '#cbd5e1';
-      hintLine.style.fontSize = '12px';
+      hintLine.style.fontSize = '12.5px';
       hintLine.textContent = `Hint: ${active.native_translation}`;
       const revealBtn = document.createElement('button');
       revealBtn.type = 'button';
@@ -575,10 +897,10 @@ export class PinwordOverlay {
       revealBtn.textContent = 'Reveal answer';
       revealBtn.addEventListener('click', () => {
         this.revealedIds.add(active.id);
-        this.renderLightbox();
+        this.syncAllState();
       });
       maskCard.append(promptMsg, hintLine, revealBtn);
-      cardTop.append(maskCard);
+      refs.inspectorTop.append(maskCard);
     } else {
       const heading = document.createElement('h2');
       heading.className = 'sl-word-heading';
@@ -614,9 +936,9 @@ export class PinwordOverlay {
       exLabel.textContent = 'In this scene';
       const exText = document.createElement('p');
       exText.className = 'sl-example';
-      exText.textContent = active.example_sentence;
+      appendHighlightedExample(exText, active.example_sentence, active.term, active.lemma);
 
-      cardTop.append(heading, ipaRow, transBox, exLabel, exText);
+      refs.inspectorTop.append(heading, ipaRow, transBox, exLabel, exText);
 
       if (payload.videoTimestampSec !== undefined && payload.sourceUrl.startsWith('http')) {
         const tsLink = document.createElement('a');
@@ -629,71 +951,15 @@ export class PinwordOverlay {
         tsLink.target = '_blank';
         tsLink.rel = 'noopener noreferrer';
         tsLink.textContent = `Jump to frame at ${formatTimestamp(payload.videoTimestampSec)}`;
-        cardTop.append(tsLink);
+        refs.inspectorTop.append(tsLink);
       }
     }
 
-    const footer = document.createElement('div');
-    footer.className = 'sl-card-footer';
-
-    const saveBtn = document.createElement('button');
-    saveBtn.type = 'button';
     const isSaved = this.savedIds.has(active.id);
-    saveBtn.className = isSaved ? 'sl-save-btn is-saved' : 'sl-save-btn';
-    saveBtn.textContent = isSaved ? 'Saved to Deck' : 'Save to Deck';
-    saveBtn.addEventListener('click', async () => {
-      if (this.savedIds.has(active.id)) return;
-      saveBtn.textContent = 'Saving…';
-      const success = await callbacks.onSaveCard(active, payload);
-      if (success) {
-        this.savedIds.add(active.id);
-        this.renderLightbox();
-      } else {
-        saveBtn.textContent = 'Save failed · Retry';
-      }
-    });
-
-    const navRow = document.createElement('div');
-    navRow.className = 'sl-nav-row';
-    const prevBtn = document.createElement('button');
-    prevBtn.type = 'button';
-    prevBtn.className = 'sl-nav-btn';
-    prevBtn.textContent = '← Prev';
-    prevBtn.addEventListener('click', () => {
-      this.activeIndex = (this.activeIndex - 1 + annotations.length) % annotations.length;
-      this.renderLightbox();
-    });
-    const navCount = document.createElement('span');
-    navCount.className = 'sl-nav-count';
-    navCount.textContent = `${this.activeIndex + 1} / ${annotations.length}`;
-    const nextBtn = document.createElement('button');
-    nextBtn.type = 'button';
-    nextBtn.className = 'sl-nav-btn';
-    nextBtn.textContent = 'Next →';
-    nextBtn.addEventListener('click', () => {
-      this.activeIndex = (this.activeIndex + 1) % annotations.length;
-      this.renderLightbox();
-    });
-    navRow.append(prevBtn, navCount, nextBtn);
-
-    const kbdHint = document.createElement('div');
-    kbdHint.className = 'sl-kbd-hint';
-    kbdHint.textContent = '←/→ navigate · Space listen · Q quiz · Esc close';
-
-    footer.append(saveBtn, navRow, kbdHint);
-    inspector.append(cardTop, footer);
-
-    body.append(stageWrap, inspector);
-    modal.append(topbar, body);
-    backdrop.append(modal);
-    root.append(backdrop);
-
-    img.addEventListener('load', () => drawPins(), { once: true });
-    if (img.complete) {
-      requestAnimationFrame(() => drawPins());
+    refs.saveBtn.className = isSaved ? 'sl-save-btn is-saved' : 'sl-save-btn';
+    if (!this.savingInFlight) {
+      refs.saveBtn.textContent = isSaved ? 'Saved to Deck' : 'Save to Deck';
     }
-
-    this.resizeObserver = new ResizeObserver(() => drawPins());
-    this.resizeObserver.observe(img);
+    refs.navCount.textContent = `${this.activeIndex + 1} / ${annotations.length}`;
   }
 }

@@ -310,3 +310,253 @@ export function solveLabelLayout(
     };
   });
 }
+
+export type CalloutSide = 'left' | 'right' | 'tray';
+
+export interface SurroundingCalloutOptions {
+  readonly stageWidth: number;
+  readonly stageHeight: number;
+  readonly imageRect: PixelRect;
+  readonly calloutHeight?: number;
+  readonly minRailWidth?: number;
+  readonly maxRailWidth?: number;
+  readonly connectorGap?: number;
+  readonly gap?: number;
+  readonly padding?: number;
+}
+
+export interface Point {
+  readonly x: number;
+  readonly y: number;
+}
+
+export interface SurroundingCallout {
+  readonly annotationId: string;
+  readonly index: number;
+  readonly side: CalloutSide;
+  readonly anchorX: number;
+  readonly anchorY: number;
+  readonly calloutX: number;
+  readonly calloutY: number;
+  readonly calloutWidth: number;
+  readonly calloutHeight: number;
+  readonly elbowPoints: readonly [Point, Point, Point];
+  readonly boxRect: PixelRect;
+}
+
+export interface SurroundingCalloutResult {
+  readonly layoutMode: 'rails' | 'tray';
+  readonly callouts: SurroundingCallout[];
+}
+
+interface RailCandidate {
+  readonly annotation: SceneAnnotation;
+  readonly index: number;
+  readonly boxCenterX: number;
+  readonly anchorX: number;
+  readonly anchorY: number;
+  readonly boxRect: PixelRect;
+}
+
+function solveVerticalRail(
+  items: readonly RailCandidate[],
+  stageHeight: number,
+  calloutHeight: number,
+  gap: number,
+  padding: number,
+): number[] {
+  if (items.length === 0) return [];
+  const step = calloutHeight + gap;
+  const minY = padding;
+  const maxY = Math.max(minY, stageHeight - padding - calloutHeight);
+
+  // If total height exceeds available rail space, compress gap cleanly
+  const totalNeeded = items.length * calloutHeight + Math.max(0, items.length - 1) * gap;
+  const available = Math.max(calloutHeight, maxY - minY + calloutHeight);
+  const effectiveStep =
+    totalNeeded > available && items.length > 1
+      ? Math.max(calloutHeight + 2, (available - calloutHeight) / (items.length - 1))
+      : step;
+
+  // Initial desired positions centered on anchorY
+  const ys = items.map((item) => Math.min(maxY, Math.max(minY, item.anchorY - calloutHeight / 2)));
+
+  // Forward pass: push overlapping neighbors downward
+  for (let i = 1; i < ys.length; i++) {
+    const prev = ys[i - 1]!;
+    if (ys[i]! < prev + effectiveStep) {
+      ys[i] = prev + effectiveStep;
+    }
+  }
+
+  // Clamp bottom and backward pass upward
+  const lastIdx = ys.length - 1;
+  if (ys[lastIdx]! > maxY) {
+    ys[lastIdx] = maxY;
+  }
+  for (let i = lastIdx - 1; i >= 0; i--) {
+    const next = ys[i + 1]!;
+    if (ys[i]! > next - effectiveStep) {
+      ys[i] = next - effectiveStep;
+    }
+  }
+  if (ys[0]! < minY) {
+    ys[0] = minY;
+    for (let i = 1; i < ys.length; i++) {
+      const prev = ys[i - 1]!;
+      ys[i] = Math.min(maxY, Math.max(ys[i]!, prev + effectiveStep));
+    }
+  }
+
+  // Gently recenter block around the mean anchorY without violating bounds or spacing
+  const meanAnchor = items.reduce((sum, item) => sum + item.anchorY, 0) / items.length;
+  const blockTop = ys[0]!;
+  const blockBottom = ys[lastIdx]! + calloutHeight;
+  const blockCenter = (blockTop + blockBottom) / 2;
+  const shift = meanAnchor - blockCenter;
+  const clampedShift = Math.max(minY - blockTop, Math.min(maxY - ys[lastIdx]!, shift));
+
+  return ys.map((y) => Math.round((y + clampedShift) * 10) / 10);
+}
+
+export function solveSurroundingCallouts(
+  annotations: readonly SceneAnnotation[],
+  options: SurroundingCalloutOptions,
+): SurroundingCalloutResult {
+  if (annotations.length === 0) {
+    return { layoutMode: 'rails', callouts: [] };
+  }
+
+  const { stageWidth, stageHeight, imageRect } = options;
+  const calloutHeight = options.calloutHeight ?? 36;
+  const minRailWidth = options.minRailWidth ?? 136;
+  const maxRailWidth = options.maxRailWidth ?? 220;
+  const connectorGap = options.connectorGap ?? 24;
+  const gap = options.gap ?? 10;
+  const padding = options.padding ?? 12;
+
+  const candidates: RailCandidate[] = annotations.map((annotation, idx) => {
+    const left = imageRect.left + annotation.box.xmin * imageRect.width;
+    const top = imageRect.top + annotation.box.ymin * imageRect.height;
+    const width = Math.max(1, (annotation.box.xmax - annotation.box.xmin) * imageRect.width);
+    const height = Math.max(1, (annotation.box.ymax - annotation.box.ymin) * imageRect.height);
+    return {
+      annotation,
+      index: idx + 1,
+      boxCenterX: (annotation.box.xmin + annotation.box.xmax) / 2,
+      anchorX: left + width / 2,
+      anchorY: top + height / 2,
+      boxRect: { left, top, width, height },
+    };
+  });
+
+  const leftSpace = imageRect.left - connectorGap - padding;
+  const rightSpace = stageWidth - (imageRect.left + imageRect.width) - connectorGap - padding;
+  const canUseRails = leftSpace >= minRailWidth && rightSpace >= minRailWidth;
+
+  if (!canUseRails) {
+    return {
+      layoutMode: 'tray',
+      callouts: candidates.map((c) => {
+        const pt: Point = { x: c.anchorX, y: c.anchorY };
+        return {
+          annotationId: c.annotation.id,
+          index: c.index,
+          side: 'tray',
+          anchorX: c.anchorX,
+          anchorY: c.anchorY,
+          calloutX: 0,
+          calloutY: 0,
+          calloutWidth: 0,
+          calloutHeight,
+          elbowPoints: [pt, pt, pt],
+          boxRect: c.boxRect,
+        };
+      }),
+    };
+  }
+
+  const leftRail: RailCandidate[] = [];
+  const rightRail: RailCandidate[] = [];
+  for (const c of candidates) {
+    if (c.boxCenterX < 0.5) leftRail.push(c);
+    else rightRail.push(c);
+  }
+
+  // Rebalance if one side is overly crowded (|left - right| > 2)
+  while (leftRail.length - rightRail.length > 2) {
+    leftRail.sort((a, b) => b.boxCenterX - a.boxCenterX);
+    const moved = leftRail.shift();
+    if (moved) rightRail.push(moved);
+  }
+  while (rightRail.length - leftRail.length > 2) {
+    rightRail.sort((a, b) => a.boxCenterX - b.boxCenterX);
+    const moved = rightRail.shift();
+    if (moved) leftRail.push(moved);
+  }
+
+  // Sort strictly by anchorY so elbow leader lines never cross within a rail
+  leftRail.sort((a, b) => a.anchorY - b.anchorY);
+  rightRail.sort((a, b) => a.anchorY - b.anchorY);
+
+  const leftWidth = Math.min(maxRailWidth, Math.floor(leftSpace));
+  const rightWidth = Math.min(maxRailWidth, Math.floor(rightSpace));
+
+  const leftYs = solveVerticalRail(leftRail, stageHeight, calloutHeight, gap, padding);
+  const rightYs = solveVerticalRail(rightRail, stageHeight, calloutHeight, gap, padding);
+
+  const placed: SurroundingCallout[] = [];
+  const leftCalloutX = imageRect.left - connectorGap - leftWidth;
+  const rightCalloutX = imageRect.left + imageRect.width + connectorGap;
+
+  leftRail.forEach((item, idx) => {
+    const calloutY = leftYs[idx]!;
+    const midY = calloutY + calloutHeight / 2;
+    const edgeX = leftCalloutX + leftWidth;
+    const elbowX = imageRect.left - Math.round(connectorGap * 0.45);
+    placed.push({
+      annotationId: item.annotation.id,
+      index: item.index,
+      side: 'left',
+      anchorX: item.anchorX,
+      anchorY: item.anchorY,
+      calloutX: leftCalloutX,
+      calloutY,
+      calloutWidth: leftWidth,
+      calloutHeight,
+      elbowPoints: [
+        { x: item.anchorX, y: item.anchorY },
+        { x: elbowX, y: midY },
+        { x: edgeX, y: midY },
+      ],
+      boxRect: item.boxRect,
+    });
+  });
+
+  rightRail.forEach((item, idx) => {
+    const calloutY = rightYs[idx]!;
+    const midY = calloutY + calloutHeight / 2;
+    const edgeX = rightCalloutX;
+    const elbowX = imageRect.left + imageRect.width + Math.round(connectorGap * 0.45);
+    placed.push({
+      annotationId: item.annotation.id,
+      index: item.index,
+      side: 'right',
+      anchorX: item.anchorX,
+      anchorY: item.anchorY,
+      calloutX: rightCalloutX,
+      calloutY,
+      calloutWidth: rightWidth,
+      calloutHeight,
+      elbowPoints: [
+        { x: item.anchorX, y: item.anchorY },
+        { x: elbowX, y: midY },
+        { x: edgeX, y: midY },
+      ],
+      boxRect: item.boxRect,
+    });
+  });
+
+  placed.sort((a, b) => a.index - b.index);
+  return { layoutMode: 'rails', callouts: placed };
+}

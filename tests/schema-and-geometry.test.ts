@@ -4,6 +4,7 @@ import {
   filterAndDedupeAnnotations,
   normalizeBox,
   solveLabelLayout,
+  solveSurroundingCallouts,
 } from '../src/core/geometry';
 import { SAMPLE_SCENE_ANALYSIS } from '../src/core/sampleScene';
 import {
@@ -159,5 +160,74 @@ describe('solveLabelLayout (AC-3)', () => {
     expect(filtered).toHaveLength(7);
     const placed = solveLabelLayout(filtered, { canvasWidth: 720, canvasHeight: 450 });
     expect(placed).toHaveLength(7);
+  });
+});
+
+describe('solveSurroundingCallouts (unobstructed image rails)', () => {
+  it('places all callouts strictly outside imageRect with zero overlap and monotonic rail Y ordering', () => {
+    const imageRect = { left: 260, top: 100, width: 380, height: 380 };
+    const result = solveSurroundingCallouts(SAMPLE_SCENE_ANALYSIS.annotations, {
+      stageWidth: 900,
+      stageHeight: 580,
+      imageRect,
+      calloutHeight: 38,
+      minRailWidth: 140,
+      connectorGap: 24,
+      gap: 10,
+      padding: 12,
+    });
+
+    expect(result.layoutMode).toBe('rails');
+    expect(result.callouts).toHaveLength(7);
+
+    const leftRail = result.callouts.filter((c) => c.side === 'left');
+    const rightRail = result.callouts.filter((c) => c.side === 'right');
+    expect(Math.abs(leftRail.length - rightRail.length)).toBeLessThanOrEqual(2);
+
+    for (const c of result.callouts) {
+      expect(c.calloutY).toBeGreaterThanOrEqual(12);
+      expect(c.calloutY + c.calloutHeight).toBeLessThanOrEqual(568);
+      if (c.side === 'left') {
+        expect(c.calloutX + c.calloutWidth).toBeLessThanOrEqual(imageRect.left - 24);
+      } else {
+        expect(c.calloutX).toBeGreaterThanOrEqual(imageRect.left + imageRect.width + 24);
+      }
+    }
+
+    for (const rail of [leftRail, rightRail]) {
+      const byAnchor = rail.slice().sort((a, b) => a.anchorY - b.anchorY);
+      for (let i = 1; i < byAnchor.length; i++) {
+        const prev = byAnchor[i - 1]!;
+        const curr = byAnchor[i]!;
+        expect(curr.calloutY).toBeGreaterThanOrEqual(prev.calloutY + prev.calloutHeight - 0.1);
+      }
+    }
+  });
+
+  it('rebalances when all pins cluster on one side and falls back to tray on narrow stages', () => {
+    const rightOnly = Array.from({ length: 6 }, (_, i) =>
+      makeAnnotation({
+        id: `r_${i}`,
+        lemma: `right_${i}`,
+        box: { ymin: 0.1 + i * 0.12, xmin: 0.65, ymax: 0.18 + i * 0.12, xmax: 0.9 },
+      }),
+    );
+
+    const rails = solveSurroundingCallouts(rightOnly, {
+      stageWidth: 900,
+      stageHeight: 580,
+      imageRect: { left: 260, top: 80, width: 380, height: 420 },
+    });
+    expect(rails.layoutMode).toBe('rails');
+    const leftCount = rails.callouts.filter((c) => c.side === 'left').length;
+    const rightCount = rails.callouts.filter((c) => c.side === 'right').length;
+    expect(Math.abs(leftCount - rightCount)).toBeLessThanOrEqual(2);
+
+    const narrow = solveSurroundingCallouts(rightOnly, {
+      stageWidth: 500,
+      stageHeight: 400,
+      imageRect: { left: 50, top: 20, width: 400, height: 340 },
+    });
+    expect(narrow.layoutMode).toBe('tray');
   });
 });

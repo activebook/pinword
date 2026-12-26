@@ -216,3 +216,64 @@ describe('parseSettingsWithMigration', () => {
     expect(keepExisting.geminiApiKey).toBe('new-gem');
   });
 });
+
+describe('resilient VLM response parsing', () => {
+  it('normalizes drifted CEFR, synonym categories, array boxes, 1-10 scores, and skips invalid items', async () => {
+    const messyPayload = JSON.stringify({
+      scene: {
+        summary_target_lang: 'Soldiers sharing a meal at a long table.',
+      },
+      annotations: [
+        {
+          box: [200, 100, 700, 480],
+          term: 'camouflage jacket',
+          cefr_level: 'B1/B2',
+          category: 'clothing',
+          pedagogical_priority: 9,
+          confidence: 92,
+          native_translation: '迷彩夹克',
+          example_sentence: 'The soldier wears a heavy camouflage jacket.',
+        },
+        {
+          box: { y_min: 300, x_min: 550, y_max: 750, x_max: 900 },
+          term: 'serving dish',
+          cefr_level: 'unknown',
+          category: 'action',
+          pedagogical_priority: '0.8',
+          confidence: '0.85',
+          native_translation: '餐盘',
+          example_sentence: 'He lifts a white serving dish.',
+        },
+        {
+          box: 'bad-box',
+          term: 'should be skipped',
+        },
+      ],
+    });
+
+    const res = await analyzeSceneWithVlm(
+      SAMPLE_REQ,
+      { ...DEFAULT_SETTINGS, provider: 'gemini', geminiApiKey: 'test-key', cefrLevel: 'B2' },
+      async () => jsonResponse({ candidates: [{ content: { parts: [{ text: messyPayload }] } }] }),
+    );
+
+    expect(res.kind).toBe('ok');
+    if (res.kind !== 'ok') return;
+
+    expect(res.value.annotations).toHaveLength(2);
+    expect(res.value.scene.summary_native_lang).toBe('Soldiers sharing a meal at a long table.');
+    expect(res.value.scene.detected_setting).toBe('scene');
+
+    const first = res.value.annotations.find((a) => a.term === 'camouflage jacket');
+    expect(first?.box).toEqual({ ymin: 0.2, xmin: 0.1, ymax: 0.7, xmax: 0.48 });
+    expect(first?.cefr_level).toBe('B1');
+    expect(first?.category).toBe('object');
+    expect(first?.pedagogical_priority).toBeCloseTo(0.9);
+    expect(first?.confidence).toBeCloseTo(0.92);
+
+    const second = res.value.annotations.find((a) => a.term === 'serving dish');
+    expect(second?.box).toEqual({ ymin: 0.3, xmin: 0.55, ymax: 0.75, xmax: 0.9 });
+    expect(second?.cefr_level).toBe('B2');
+    expect(second?.category).toBe('action_state');
+  });
+});

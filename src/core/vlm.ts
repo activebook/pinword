@@ -3,14 +3,14 @@ import {
   err,
   getActiveApiKey,
   ok,
-  CefrLevelSchema,
-  SceneSummarySchema,
-  VocabCategorySchema,
+  SceneAnalysisSchema,
   type AppError,
+  type CefrLevel,
   type ExtensionSettings,
   type Result,
   type SceneAnalysis,
   type SceneAnnotation,
+  type VocabCategory,
 } from './schema';
 import { buildAnalysisPrompt, type BoxCoordinateFormat } from './prompt';
 import { filterAndDedupeAnnotations, normalizeBox } from './geometry';
@@ -20,32 +20,6 @@ export interface AnalyzeImageRequest {
   readonly mimeType: string;
   readonly subtitleContext?: string;
 }
-
-const RawAnnotationSchema = z.object({
-  id: z.string().min(1).optional(),
-  box: z.object({
-    ymin: z.number(),
-    xmin: z.number(),
-    ymax: z.number(),
-    xmax: z.number(),
-  }),
-  term: z.string().min(1),
-  lemma: z.string().min(1).optional(),
-  part_of_speech: z.string().min(1).default('noun'),
-  cefr_level: CefrLevelSchema.default('B1'),
-  pronunciation_ipa: z.string().default(''),
-  native_translation: z.string().min(1),
-  example_sentence: z.string().min(1),
-  category: VocabCategorySchema.default('object'),
-  pedagogical_priority: z.number().finite().min(0).max(1).default(0.7),
-  confidence: z.number().finite().min(0).max(1).default(0.8),
-});
-
-const RawAnalysisResponseSchema = z.object({
-  schema_version: z.literal('1.0').optional(),
-  scene: SceneSummarySchema,
-  annotations: z.array(RawAnnotationSchema),
-});
 
 const GeminiEnvelopeSchema = z.object({
   candidates: z
@@ -102,38 +76,162 @@ export function extractJsonObject(rawText: string): Result<unknown, AppError> {
   return direct;
 }
 
+function toFiniteNumber(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim().length > 0) {
+    const n = Number(value.trim());
+    if (Number.isFinite(n)) return n;
+  }
+  return null;
+}
+
+function parseRawBox(raw: unknown): { ymin: number; xmin: number; ymax: number; xmax: number } | null {
+  if (Array.isArray(raw) && raw.length >= 4) {
+    const ymin = toFiniteNumber(raw[0]);
+    const xmin = toFiniteNumber(raw[1]);
+    const ymax = toFiniteNumber(raw[2]);
+    const xmax = toFiniteNumber(raw[3]);
+    if (ymin !== null && xmin !== null && ymax !== null && xmax !== null) {
+      return { ymin, xmin, ymax, xmax };
+    }
+    return null;
+  }
+  if (typeof raw !== 'object' || raw === null) return null;
+  const obj = raw as Record<string, unknown>;
+  const ymin = toFiniteNumber(obj.ymin ?? obj.y_min);
+  const xmin = toFiniteNumber(obj.xmin ?? obj.x_min);
+  const ymax = toFiniteNumber(obj.ymax ?? obj.y_max);
+  const xmax = toFiniteNumber(obj.xmax ?? obj.x_max);
+  if (ymin !== null && xmin !== null && ymax !== null && xmax !== null) {
+    return { ymin, xmin, ymax, xmax };
+  }
+  return null;
+}
+
+function normalizeCefr(raw: unknown, fallback: CefrLevel): CefrLevel {
+  if (typeof raw === 'string') {
+    const match = raw.toUpperCase().match(/\b(A1|A2|B1|B2|C1|C2)\b/);
+    if (match?.[1]) {
+      const level = match[1];
+      if (
+        level === 'A1' ||
+        level === 'A2' ||
+        level === 'B1' ||
+        level === 'B2' ||
+        level === 'C1' ||
+        level === 'C2'
+      ) {
+        return level;
+      }
+    }
+  }
+  return fallback;
+}
+
+function normalizeCategory(raw: unknown): VocabCategory {
+  if (typeof raw === 'string') {
+    const s = raw.trim().toLowerCase();
+    if (s === 'action_state' || s === 'action' || s === 'state' || s === 'verb' || s === 'activity' || s === 'gesture') {
+      return 'action_state';
+    }
+    if (s === 'material' || s === 'texture' || s === 'fabric' || s === 'metal' || s === 'wood') {
+      return 'material';
+    }
+    if (s === 'part' || s === 'component' || s === 'detail' || s === 'feature') {
+      return 'part';
+    }
+  }
+  return 'object';
+}
+
+function normalizeScore(raw: unknown, fallback: number): number {
+  const n = toFiniteNumber(raw);
+  if (n === null) return fallback;
+  let scaled = n;
+  if (scaled > 1 && scaled <= 10) scaled = scaled / 10;
+  else if (scaled > 10 && scaled <= 100) scaled = scaled / 100;
+  return Math.min(1, Math.max(0, scaled));
+}
+
+function nonEmptyString(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
 function finalizeAnalysis(
   rawJson: unknown,
   boxFormat: BoxCoordinateFormat,
   maxItems: number,
+  fallbackLevel: CefrLevel,
+  secretToRedact: string,
 ): Result<SceneAnalysis, AppError> {
-  const parsed = RawAnalysisResponseSchema.safeParse(rawJson);
-  if (!parsed.success) {
+  if (typeof rawJson !== 'object' || rawJson === null || Array.isArray(rawJson)) {
     return err({
       kind: 'invalid_response',
-      message: 'Model JSON did not match the Pinword schema.',
+      message: 'Model JSON root must be an object.',
     });
   }
 
+  const root = rawJson as Record<string, unknown>;
+  const rawAnnotations = root.annotations;
+  if (!Array.isArray(rawAnnotations)) {
+    return err({
+      kind: 'invalid_response',
+      message: 'Model JSON did not match the Pinword schema (missing annotations array).',
+    });
+  }
+
+  const rawScene =
+    typeof root.scene === 'object' && root.scene !== null && !Array.isArray(root.scene)
+      ? (root.scene as Record<string, unknown>)
+      : {};
+  const summaryTarget =
+    nonEmptyString(rawScene.summary_target_lang) ?? 'Visual scene vocabulary.';
+  const summaryNative =
+    nonEmptyString(rawScene.summary_native_lang) ?? summaryTarget;
+  const detectedSetting =
+    nonEmptyString(rawScene.detected_setting) ?? 'scene';
+
   const normalized: SceneAnnotation[] = [];
-  parsed.data.annotations.forEach((raw, idx) => {
-    const box = normalizeBox(raw.box, boxFormat);
+  rawAnnotations.forEach((entry, idx) => {
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) return;
+    const item = entry as Record<string, unknown>;
+    const rawBox = parseRawBox(item.box ?? item.box_2d ?? item.bbox);
+    if (!rawBox) return;
+    const box = normalizeBox(rawBox, boxFormat);
     if (!box) return;
+
+    const term = nonEmptyString(item.term);
+    if (!term) return;
+    const nativeTranslation = nonEmptyString(item.native_translation) ?? term;
+    const exampleSentence = nonEmptyString(item.example_sentence) ?? term;
+
     normalized.push({
-      id: raw.id ?? `pin_${String(idx + 1).padStart(2, '0')}`,
+      id: nonEmptyString(item.id) ?? `pin_${String(idx + 1).padStart(2, '0')}`,
       box,
-      term: raw.term.trim(),
-      lemma: (raw.lemma ?? raw.term).trim(),
-      part_of_speech: raw.part_of_speech,
-      cefr_level: raw.cefr_level,
-      pronunciation_ipa: raw.pronunciation_ipa,
-      native_translation: raw.native_translation.trim(),
-      example_sentence: raw.example_sentence.trim(),
-      category: raw.category,
-      pedagogical_priority: raw.pedagogical_priority,
-      confidence: raw.confidence,
+      term,
+      lemma: nonEmptyString(item.lemma) ?? term,
+      part_of_speech: nonEmptyString(item.part_of_speech) ?? 'noun',
+      cefr_level: normalizeCefr(item.cefr_level, fallbackLevel),
+      pronunciation_ipa: typeof item.pronunciation_ipa === 'string' ? item.pronunciation_ipa.trim() : '',
+      native_translation: nativeTranslation,
+      example_sentence: exampleSentence,
+      category: normalizeCategory(item.category),
+      pedagogical_priority: normalizeScore(item.pedagogical_priority, 0.7),
+      confidence: normalizeScore(item.confidence, 0.8),
     });
   });
+
+  if (normalized.length === 0) {
+    return err({
+      kind: 'invalid_response',
+      message: redactSecret(
+        'Model JSON did not match the Pinword schema (no valid annotated regions).',
+        secretToRedact,
+      ),
+    });
+  }
 
   const annotations = filterAndDedupeAnnotations(normalized, { maxItems });
   if (annotations.length === 0) {
@@ -143,11 +241,26 @@ function finalizeAnalysis(
     });
   }
 
-  return ok({
+  const validated = SceneAnalysisSchema.safeParse({
     schema_version: '1.0',
-    scene: parsed.data.scene,
+    scene: {
+      summary_target_lang: summaryTarget,
+      summary_native_lang: summaryNative,
+      detected_setting: detectedSetting,
+    },
     annotations,
   });
+
+  if (!validated.success) {
+    const firstIssue = validated.error.issues[0];
+    const detail = firstIssue ? `${firstIssue.path.join('.')}: ${firstIssue.message}` : 'unknown issue';
+    return err({
+      kind: 'invalid_response',
+      message: redactSecret(`Model JSON did not match the Pinword schema (${detail}).`, secretToRedact),
+    });
+  }
+
+  return ok(validated.data);
 }
 
 function redactSecret(text: string, secret: string): string {
@@ -225,11 +338,11 @@ const GEMINI_RESPONSE_SCHEMA = {
           term: { type: 'STRING' },
           lemma: { type: 'STRING' },
           part_of_speech: { type: 'STRING' },
-          cefr_level: { type: 'STRING' },
+          cefr_level: { type: 'STRING', enum: ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] },
           pronunciation_ipa: { type: 'STRING' },
           native_translation: { type: 'STRING' },
           example_sentence: { type: 'STRING' },
-          category: { type: 'STRING' },
+          category: { type: 'STRING', enum: ['object', 'part', 'material', 'action_state'] },
           pedagogical_priority: { type: 'NUMBER' },
           confidence: { type: 'NUMBER' },
         },
@@ -315,7 +428,7 @@ async function callGemini(
   const extracted = extractJsonObject(text);
   if (extracted.kind === 'err') return extracted;
 
-  return finalizeAnalysis(extracted.value, 'gemini_1000', settings.maxItems);
+  return finalizeAnalysis(extracted.value, 'gemini_1000', settings.maxItems, settings.cefrLevel, apiKey);
 }
 
 async function callOpenAiCompatible(
@@ -386,7 +499,7 @@ async function callOpenAiCompatible(
   const extracted = extractJsonObject(text);
   if (extracted.kind === 'err') return extracted;
 
-  return finalizeAnalysis(extracted.value, 'unit_float', settings.maxItems);
+  return finalizeAnalysis(extracted.value, 'unit_float', settings.maxItems, settings.cefrLevel, apiKey);
 }
 
 export async function analyzeSceneWithVlm(

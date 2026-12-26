@@ -1,6 +1,6 @@
 # Design & UX Contract
 
-> Last verified: 2026-12-25
+> Last verified: 2026-12-26
 
 Pinword preserves reading and watching flow by avoiding the Chrome Side Panel entirely (D-002). Active learning happens inside a centered Shadow DOM Lightbox; administration and deck review live in the toolbar popup.
 
@@ -26,10 +26,11 @@ Idle
 - Non-blocking, compact pill (`max-width: 340px`, `border-radius: 14px`) showing captured thumbnail (`44×32px`), concise status text, and action/cancel controls.
 - Never uses `alert()` or steals focus while processing.
 
-### 2. Two-Zone Lightbox (centered modal, Shadow DOM)
+### 2. Two-Zone Editorial Lightbox (centered modal, Shadow DOM)
+- **Mount-once, patch-in-place:** The modal, backdrop, image, and fade animation mount once per open. Pin hover/click, arrow keys, Quiz toggle, summary toggle, and Save mutate classes and text in-place so the screen never flashes.
 - **Top bar:** CEFR level switcher (`A1`–`C2`), one-line scene summary pill (click to toggle Target ↔ Native language), `Quiz` toggle (`Q`), close button (`Esc` / `×`).
-- **Left Hero Canvas (~68% width):** Shrink-wrapped image stage with subtle hover/active bounding-box outline, SVG leader lines rendered only when collision relaxation moves a pill off its anchor, and short target-language pills (`solveLabelLayout` guarantees viewport clamping and pairwise AABB repulsion).
-- **Right Active Word Card (~32% width):** Term, IPA, `Listen` (`window.speechSynthesis`), native translation, CEFR + category badges, contextual example sentence, optional YouTube timestamp link, `Save to Deck` toggle, and `Prev / Next` controls.
+- **Left Diagram Pane:** Centered unobstructed image with numbered target dots (`1`..`N`) and active bounding-box outline only—**zero word pills over the image**. Surrounding word callout cards sit cleanly in balanced left/right rails connected by non-crossing SVG elbow leader lines (`solveSurroundingCallouts`), falling back to a horizontal chip tray below the image on narrow viewports.
+- **Right Active Word Card (`340px`):** Term, IPA, `Listen` (`window.speechSynthesis`), native translation, CEFR + category badges, contextual example sentence with highlighted target term, optional YouTube timestamp link, `Save to Deck` toggle, and `Prev / Next` controls.
 
 ### 3. Keyboard Controls (Lightbox Open)
 - `ArrowLeft` / `ArrowRight`: cycle active pin
