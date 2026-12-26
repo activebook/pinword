@@ -1,16 +1,21 @@
-import type { CefrLevel, SceneAnnotation } from '../../core/schema';
+import type { CefrLevel, ExtensionSettings, SceneAnnotation } from '../../core/schema';
 import { PinwordOverlay } from '../content/overlay';
 import type { AnalyzeSuccessPayload } from '../messages';
+import { resolveTheme } from '../theme';
 
 const overlay = new PinwordOverlay();
 const historyHash = new URLSearchParams(window.location.search).get('history');
 
 if (historyHash && typeof chrome !== 'undefined' && chrome.runtime?.id) {
   void (async () => {
-    const payload = (await chrome.runtime.sendMessage({
-      kind: 'GET_HISTORY_SCENE',
-      imageHash: historyHash,
-    })) as AnalyzeSuccessPayload | null;
+    const [settings, payload] = await Promise.all([
+      chrome.runtime.sendMessage({ kind: 'GET_SETTINGS' }) as Promise<ExtensionSettings>,
+      chrome.runtime.sendMessage({
+        kind: 'GET_HISTORY_SCENE',
+        imageHash: historyHash,
+      }) as Promise<AnalyzeSuccessPayload | null>,
+    ]);
+    overlay.setTheme(resolveTheme(settings.theme));
     if (!payload) {
       window.close();
       return;

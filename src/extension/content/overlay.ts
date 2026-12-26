@@ -138,10 +138,19 @@ export class PinwordOverlay {
   private revealedIds = new Set<string>();
   private savedIds = new Set<string>();
   private savingInFlight = false;
+  private currentTheme: 'dark' | 'light' = 'dark';
   private currentCallbacks: LightboxCallbacks | null = null;
+
+  setTheme(theme: 'dark' | 'light'): void {
+    this.currentTheme = theme;
+    if (this.layerRoot) {
+      this.layerRoot.dataset.theme = theme;
+    }
+  }
 
   private ensureRoot(): HTMLDivElement {
     if (this.host && this.shadow && this.layerRoot && this.host.isConnected) {
+      this.layerRoot.dataset.theme = this.currentTheme;
       return this.layerRoot;
     }
 
@@ -155,6 +164,7 @@ export class PinwordOverlay {
 
     const layer = document.createElement('div');
     layer.className = 'sl-root';
+    layer.dataset.theme = this.currentTheme;
 
     shadow.append(style, layer);
     document.documentElement.append(host);
@@ -593,8 +603,8 @@ export class PinwordOverlay {
     const saveBtn = document.createElement('button');
     saveBtn.type = 'button';
     saveBtn.className = 'sl-save-btn';
-    saveBtn.title = 'Save to Deck';
-    saveBtn.setAttribute('aria-label', 'Save to Deck');
+    saveBtn.title = 'Save word';
+    saveBtn.setAttribute('aria-label', 'Save word');
     saveBtn.append(createBookmarkIcon(false, 15));
     saveBtn.addEventListener('click', async () => {
       if (!this.activePayload || this.savingInFlight) return;
@@ -986,8 +996,8 @@ export class PinwordOverlay {
 
     const isSaved = this.savedIds.has(active.id);
     refs.saveBtn.className = isSaved ? 'sl-save-btn is-saved' : 'sl-save-btn';
-    refs.saveBtn.title = isSaved ? 'Saved to Deck' : 'Save to Deck';
-    refs.saveBtn.setAttribute('aria-label', isSaved ? 'Saved to Deck' : 'Save to Deck');
+    refs.saveBtn.title = isSaved ? 'Saved' : 'Save word';
+    refs.saveBtn.setAttribute('aria-label', isSaved ? 'Saved' : 'Save word');
     refs.saveBtn.replaceChildren(createBookmarkIcon(isSaved, 15));
     refs.stepCount.textContent = `${this.activeIndex + 1}/${annotations.length}`;
   }

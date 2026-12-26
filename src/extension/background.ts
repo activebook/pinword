@@ -34,25 +34,13 @@ import {
   saveSettings,
 } from './storage';
 
-const MENU_IMAGE = 'pinword-pin-image';
-const MENU_VIDEO = 'pinword-pin-video';
-const MENU_REGION = 'pinword-select-region';
+const MENU_PIN = 'pinword-pin';
 
 function setupContextMenus(): void {
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({
-      id: MENU_IMAGE,
-      title: 'Pin vocabulary in this image',
-      contexts: ['image', 'link', 'frame'],
-    });
-    chrome.contextMenus.create({
-      id: MENU_VIDEO,
-      title: 'Pin vocabulary in this video frame',
-      contexts: ['video'],
-    });
-    chrome.contextMenus.create({
-      id: MENU_REGION,
-      title: 'Select area to learn vocabulary',
+      id: MENU_PIN,
+      title: 'Pin vocabulary',
       contexts: ['all'],
     });
   });
@@ -77,15 +65,7 @@ async function sendToTab(tabId: number, msg: BgToContentMessage): Promise<void> 
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (!tab?.id) return;
-  if (info.menuItemId === MENU_REGION) {
-    void sendToTab(tab.id, { kind: 'START_REGION_SELECT' });
-    return;
-  }
-  if (info.menuItemId === MENU_VIDEO) {
-    void sendToTab(tab.id, { kind: 'CAPTURE_ACTIVE_VIDEO' });
-    return;
-  }
-  if (info.menuItemId === MENU_IMAGE) {
+  if (info.menuItemId === MENU_PIN) {
     void sendToTab(tab.id, {
       kind: 'TRIGGER_CONTEXT_CAPTURE',
       srcUrl: info.srcUrl,

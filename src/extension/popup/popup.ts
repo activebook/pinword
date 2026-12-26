@@ -8,15 +8,20 @@ import {
   RevealModeSchema,
   SUPPORTED_LANGUAGES,
   SupportedLanguageSchema,
+  ThemeModeSchema,
   type ExtensionSettings,
   type SavedCard,
+  type ThemeMode,
 } from '../../core/schema';
 import {
   createCheckIcon,
   createCloseIcon,
+  createMoonIcon,
   createSpeakerIcon,
+  createSunIcon,
   createTrashIcon,
 } from '../icons';
+import { getShortcutLabels, resolveTheme } from '../theme';
 import type {
   AnalyzeSuccessPayload,
   ContentToBgMessage,
@@ -175,6 +180,7 @@ function appendInlineDeleteControls(
   container.append(delBtn);
 }
 
+let cachedSettings: ExtensionSettings = DEFAULT_SETTINGS;
 let cachedCards: SavedCard[] = [];
 let cachedHistory: SceneHistorySummary[] = [];
 let cachedStats: HistoryStorageStats | undefined;
@@ -423,7 +429,7 @@ function renderDeck(cards: SavedCard[]): void {
   if (cards.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'deck-empty';
-    empty.textContent = 'No saved cards yet. Open a scene from History or right-click any image to save words.';
+    empty.textContent = 'No saved words yet. Open a scene from History or right-click any image to save words.';
     list.append(empty);
     return;
   }
@@ -540,6 +546,15 @@ function renderDeck(cards: SavedCard[]): void {
   }
 }
 
+function applyTheme(mode: ThemeMode): void {
+  const resolved = resolveTheme(mode);
+  document.documentElement.dataset.theme = resolved;
+  const toggleBtn = getEl('btn-theme-toggle');
+  toggleBtn.replaceChildren(resolved === 'dark' ? createSunIcon(14) : createMoonIcon(14));
+  toggleBtn.title = resolved === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
+  toggleBtn.setAttribute('aria-label', toggleBtn.title);
+}
+
 function applyProviderVisibility(): void {
   const providerEl = getEl<HTMLSelectElement>('provider');
   const isGemini = providerEl.value === 'gemini';
@@ -558,6 +573,7 @@ function populateLanguageSelect(select: HTMLSelectElement): void {
 }
 
 function fillSettingsForm(settings: ExtensionSettings): void {
+  cachedSettings = settings;
   getEl<HTMLSelectElement>('provider').value = settings.provider;
   getEl<HTMLInputElement>('gemini-api-key').value = settings.geminiApiKey;
   getEl<HTMLInputElement>('gemini-base').value = settings.geminiBaseUrl;
@@ -569,8 +585,10 @@ function fillSettingsForm(settings: ExtensionSettings): void {
   getEl<HTMLSelectElement>('native-lang').value = settings.nativeLang;
   getEl<HTMLSelectElement>('cefr-level').value = settings.cefrLevel;
   getEl<HTMLSelectElement>('reveal-mode').value = settings.revealMode;
+  getEl<HTMLSelectElement>('theme-mode').value = settings.theme;
   getEl<HTMLInputElement>('yt-btn-enabled').checked = settings.youtubeButtonEnabled;
   getEl<HTMLInputElement>('save-history-enabled').checked = settings.saveHistory;
+  applyTheme(settings.theme);
   applyProviderVisibility();
 }
 
@@ -620,7 +638,26 @@ async function init(): Promise<void> {
   tabDeck.addEventListener('click', () => selectTab('deck'));
   tabSettings.addEventListener('click', () => selectTab('settings'));
 
+  const shortcuts = getShortcutLabels();
+  getEl('kbd-region').textContent = shortcuts.selectArea;
+  getEl('shortcuts-hint').textContent = `Shortcuts: Select area ${shortcuts.selectArea} · Video frame ${shortcuts.videoFrame}`;
+
   getEl('btn-region').addEventListener('click', () => void triggerRegionInActiveTab());
+  getEl('btn-theme-toggle').addEventListener('click', async () => {
+    const nextTheme: ThemeMode = resolveTheme(cachedSettings.theme) === 'dark' ? 'light' : 'dark';
+    cachedSettings = { ...cachedSettings, theme: nextTheme };
+    getEl<HTMLSelectElement>('theme-mode').value = nextTheme;
+    applyTheme(nextTheme);
+    if (isExtensionEnv) {
+      await sendBg({ kind: 'SAVE_SETTINGS', settings: cachedSettings });
+    }
+  });
+  getEl('theme-mode').addEventListener('change', () => {
+    const parsed = ThemeModeSchema.safeParse(getEl<HTMLSelectElement>('theme-mode').value);
+    if (parsed.success) {
+      applyTheme(parsed.data);
+    }
+  });
   getEl('provider').addEventListener('change', applyProviderVisibility);
 
   // History multi-select Clear mode
@@ -697,14 +734,14 @@ async function init(): Promise<void> {
       deckClearMode = false;
       selectedDeckIds.clear();
       renderDeck(cachedCards.filter((c) => !idSet.has(c.id)));
-      showStatus(getEl('deck-status'), `Deleted ${ids.length} card(s).`);
+      showStatus(getEl('deck-status'), `Deleted ${ids.length} word(s).`);
       return;
     }
     const removed = await sendBg<number>({ kind: 'DELETE_CARDS', cardIds: ids });
     deckClearMode = false;
     selectedDeckIds.clear();
     renderDeck(await sendBg<SavedCard[]>({ kind: 'LIST_CARDS' }));
-    showStatus(getEl('deck-status'), `Deleted ${removed} card(s).`);
+    showStatus(getEl('deck-status'), `Deleted ${removed} word(s).`);
   });
 
   const bindKeyToggle = (inputId: string, btnId: string) => {
@@ -720,14 +757,14 @@ async function init(): Promise<void> {
 
   getEl('btn-export-json').addEventListener('click', () => {
     const json = serializeExportArchive(cachedCards);
-    downloadTextFile(`pinword-deck-${new Date().toISOString().slice(0, 10)}.json`, json, 'application/json');
-    showStatus(getEl('deck-status'), `Exported ${cachedCards.length} cards to JSON.`);
+    downloadTextFile(`pinword-words-${new Date().toISOString().slice(0, 10)}.json`, json, 'application/json');
+    showStatus(getEl('deck-status'), `Exported ${cachedCards.length} word(s) to JSON.`);
   });
 
   getEl('btn-export-anki').addEventListener('click', () => {
     const tsv = formatAnkiTsv(cachedCards);
     downloadTextFile(`pinword-anki-${new Date().toISOString().slice(0, 10)}.tsv`, tsv, 'text/tab-separated-values');
-    showStatus(getEl('deck-status'), `Exported ${cachedCards.length} cards as Anki TSV.`);
+    showStatus(getEl('deck-status'), `Exported ${cachedCards.length} word(s) as Anki TSV.`);
   });
 
   const fileInput = getEl<HTMLInputElement>('input-import-file');
@@ -769,6 +806,7 @@ async function init(): Promise<void> {
       revealMode: RevealModeSchema.parse(getEl<HTMLSelectElement>('reveal-mode').value),
       youtubeButtonEnabled: getEl<HTMLInputElement>('yt-btn-enabled').checked,
       saveHistory: getEl<HTMLInputElement>('save-history-enabled').checked,
+      theme: ThemeModeSchema.parse(getEl<HTMLSelectElement>('theme-mode').value),
       maxItems: DEFAULT_SETTINGS.maxItems,
     });
 
@@ -777,6 +815,8 @@ async function init(): Promise<void> {
       return;
     }
 
+    cachedSettings = candidate.data;
+    applyTheme(candidate.data.theme);
     if (isExtensionEnv) {
       await sendBg({ kind: 'SAVE_SETTINGS', settings: candidate.data });
     }

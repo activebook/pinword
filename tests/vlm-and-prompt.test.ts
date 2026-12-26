@@ -229,6 +229,15 @@ describe('parseSettingsWithMigration', () => {
     expect(migrated.targetLang).toBe(DEFAULT_SETTINGS.targetLang);
     expect(migrated.nativeLang).toBe(DEFAULT_SETTINGS.nativeLang);
   });
+
+  it('defaults theme to dark, preserves light/system, and falls back invalid theme values', () => {
+    expect(DEFAULT_SETTINGS.theme).toBe('dark');
+    expect(parseSettingsWithMigration({ theme: 'light', geminiApiKey: 'k1' }).theme).toBe('light');
+    expect(parseSettingsWithMigration({ theme: 'system', geminiApiKey: 'k2' }).theme).toBe('system');
+    const fallback = parseSettingsWithMigration({ theme: 'neon', geminiApiKey: 'k3' });
+    expect(fallback.theme).toBe('dark');
+    expect(fallback.geminiApiKey).toBe('k3');
+  });
 });
 
 describe('resilient VLM response parsing', () => {

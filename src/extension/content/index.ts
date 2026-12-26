@@ -17,6 +17,7 @@ import {
   mountYouTubeControlButton,
   startRegionSelection,
 } from './capture';
+import { resolveTheme } from '../theme';
 import { PinwordOverlay } from './overlay';
 
 interface GlobalWindowWithFlag extends Window {
@@ -246,7 +247,12 @@ if (!win.__pinwordInitialized) {
     await executeAnalysis(builder(), undefined, video);
   }
 
-  async function triggerContextCapture(srcUrl?: string): Promise<void> {
+  async function triggerContextCapture(srcUrl?: string, mediaType?: string): Promise<void> {
+    if (mediaType === 'video') {
+      await triggerVideoCapture();
+      return;
+    }
+
     const point = getLastContextPoint();
     const target = point ? findVisualTargetAtPoint(point.x, point.y) : null;
 
@@ -316,7 +322,7 @@ if (!win.__pinwordInitialized) {
         void triggerVideoCapture();
         break;
       case 'TRIGGER_CONTEXT_CAPTURE':
-        void triggerContextCapture(message.srcUrl);
+        void triggerContextCapture(message.srcUrl, message.mediaType);
         break;
       case 'SHOW_SAMPLE_SCENE':
         openSampleScene();
@@ -342,12 +348,33 @@ if (!win.__pinwordInitialized) {
     }
   });
 
-  // Mount YouTube player bar button if enabled
+  // Sync theme and YouTube player bar button from local settings
+  let currentThemeMode = DEFAULT_SETTINGS.theme;
+  const applyCurrentTheme = () => {
+    overlay.setTheme(resolveTheme(currentThemeMode));
+  };
+
   void getSettingsSafe().then((settings) => {
+    currentThemeMode = settings.theme;
+    applyCurrentTheme();
     if (settings.youtubeButtonEnabled) {
       mountYouTubeControlButton(() => {
         void triggerVideoCapture();
       });
     }
   });
+
+  chrome.storage?.onChanged.addListener((changes, area) => {
+    if (area !== 'local' || !changes.pinwordSettingsV1) return;
+    void getSettingsSafe().then((settings) => {
+      currentThemeMode = settings.theme;
+      applyCurrentTheme();
+    });
+  });
+
+  if (typeof window.matchMedia === 'function') {
+    window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
+      if (currentThemeMode === 'system') applyCurrentTheme();
+    });
+  }
 }

@@ -12,7 +12,13 @@
         <span class="brand-dot"></span>
         <span>Pinword</span>
       </div>
-      <button id="btn-region" class="btn btn-secondary" type="button">Select Area</button>
+      <div class="hdr-actions">
+        <button id="btn-theme-toggle" class="btn-icon" type="button" title="Toggle light/dark mode" aria-label="Toggle light/dark mode"></button>
+        <button id="btn-region" class="btn btn-secondary btn-shortcut" type="button">
+          <span>Select Area</span>
+          <kbd id="kbd-region" class="kbd-chip">⌥⇧L</kbd>
+        </button>
+      </div>
     </header>
 
     <nav class="tabs" role="tablist">
@@ -20,7 +26,7 @@
         History (<span id="history-count">0</span>)
       </button>
       <button id="tab-deck" class="tab" type="button" role="tab" aria-selected="false">
-        Deck (<span id="deck-count">0</span>)
+        Words (<span id="deck-count">0</span>)
       </button>
       <button id="tab-settings" class="tab" type="button" role="tab" aria-selected="false">
         Settings
@@ -74,14 +80,14 @@
           <div class="field">
             <label for="provider">VLM Provider</label>
             <select id="provider">
-              <option value="gemini">Google Gemini (native 0–1000 grounding)</option>
-              <option value="openai_compatible">OpenAI-Compatible (/chat/completions)</option>
+              <option value="gemini">Google Gemini</option>
+              <option value="openai_compatible">OpenAI-Compatible</option>
             </select>
           </div>
 
           <div id="gemini-fields" class="field-group">
             <div class="field">
-              <label for="gemini-api-key">Gemini API Key (stored locally)</label>
+              <label for="gemini-api-key">Gemini API Key</label>
               <div class="input-row">
                 <input id="gemini-api-key" type="password" autocomplete="off" placeholder="Paste your Gemini API key" />
                 <button id="btn-toggle-gemini-key" class="btn-mini" type="button">Show</button>
@@ -99,7 +105,7 @@
 
           <div id="openai-fields" class="field-group" hidden>
             <div class="field">
-              <label for="openai-api-key">OpenAI-Compatible API Key (stored locally)</label>
+              <label for="openai-api-key">API Key</label>
               <div class="input-row">
                 <input id="openai-api-key" type="password" autocomplete="off" placeholder="Paste your API key" />
                 <button id="btn-toggle-openai-key" class="btn-mini" type="button">Show</button>
@@ -148,6 +154,15 @@
             </div>
           </div>
 
+          <div class="field">
+            <label for="theme-mode">Appearance</label>
+            <select id="theme-mode">
+              <option value="dark">Dark</option>
+              <option value="light">Light</option>
+              <option value="system">System</option>
+            </select>
+          </div>
+
           <label class="checkbox-row">
             <input id="yt-btn-enabled" type="checkbox" />
             <span>Show pin button inside YouTube player bar</span>
@@ -160,8 +175,9 @@
 
           <button class="btn btn-primary" type="submit">Save Settings</button>
           <div id="settings-status" class="status-line" hidden></div>
+          <p id="shortcuts-hint" class="privacy-note"></p>
           <p class="privacy-note">
-            No backend server. Images are sent directly from your browser to the provider you configure.
+            Stored locally. Images are sent directly to your configured provider.
           </p>
         </form>
       </section>

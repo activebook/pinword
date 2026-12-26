@@ -40,10 +40,10 @@ Idle
 - `Esc`: close canvas and resume paused video if applicable
 
 ### 4. Toolbar Popup (420 px)
-- Single-row header: `Pinword` brand + **`Select Area`**. The bundled sample café scene is seeded once into `History` as the oldest (bottom) item so users can open or delete it anytime—no separate demo page.
+- Single-row header: `Pinword` brand + Sun/Moon theme toggle + **`Select Area` (`⌥⇧L` / `Alt+Shift+L`)**. The bundled sample café scene is seeded once into `History` as the oldest (bottom) item so users can open or delete it anytime—no separate demo page.
 - **History tab:** locally cached scenes sorted newest-first (sample oldest) with thumbnails, domain/pin count/relative time, per-row trash icon with inline `✓`/`×` confirm, **`Clear`** multi-select mode (`Select all` + `Delete (N)`), live storage usage, and one-click reopen (`viewer.html?history=<hash>` fallback on restricted tabs).
-- **Deck tab:** saved cards with cropped thumbnails, horizontal speaker & trash icon buttons with inline `✓`/`×` confirm, **`Clear`** multi-select mode (identical to History), Export JSON, Import JSON (idempotent merge summary), and Export Anki TSV.
-- **Settings tab:** Provider (`Gemini` / `OpenAI-Compatible`), per-provider API keys/base URLs/models, fixed 10-language target/native dropdowns, default CEFR level, reveal behavior, YouTube button toggle, and local history privacy toggle.
+- **Words tab:** saved words with cropped thumbnails, horizontal speaker & trash icon buttons with inline `✓`/`×` confirm, **`Clear`** multi-select mode (identical to History), Export JSON, Import JSON (idempotent merge summary), and Export Anki TSV.
+- **Settings tab:** Provider (`Google Gemini` / `OpenAI-Compatible`), per-provider API keys/base URLs/models, fixed 10-language target/native dropdowns, default CEFR level, reveal behavior, `Appearance` (`Dark` / `Light` / `System`), YouTube button toggle, local history privacy toggle, and quiet shortcuts hint.
 
 ## Visual Tokens
 
@@ -51,4 +51,5 @@ Idle
 - Primary accent: `#6366f1` (indigo-500) for active controls and selection outlines.
 - Active highlight: `#f59e0b` (amber-500) for focused pin anchors, Quiz markers, and saved state.
 - Text: `#f8fafc` primary, `#cbd5e1` secondary, `#94a3b8` muted.
-- Typography: system UI sans-serif stack for instant load and zero external font requests.
+- **3-row Zero-CLS grid (`1fr auto 1fr`):** Top bar grows upward, compact Bottom Word Dock (`min-height: 108px`) grows downward, and the center photo stays locked at 0 px vertical shift.
+- **Themes:** Supports **Dark** (default), **Light**, and **System** across both popup and floating canvas (synced live via `chrome.storage.onChanged`).

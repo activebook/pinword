@@ -90,6 +90,9 @@ export const RevealModeSchema = z.enum([
 ]);
 export type RevealMode = z.infer<typeof RevealModeSchema>;
 
+export const ThemeModeSchema = z.enum(['dark', 'light', 'system']);
+export type ThemeMode = z.infer<typeof ThemeModeSchema>;
+
 export const SUPPORTED_LANGUAGES = [
   'English',
   'Simplified Chinese',
@@ -120,6 +123,7 @@ export const ExtensionSettingsSchema = z.object({
   maxItems: z.number().int().min(3).max(12).default(8),
   youtubeButtonEnabled: z.boolean().default(true),
   saveHistory: z.boolean().default(true),
+  theme: ThemeModeSchema.default('dark'),
 });
 export type ExtensionSettings = z.infer<typeof ExtensionSettingsSchema>;
 
@@ -189,6 +193,9 @@ export function parseSettingsWithMigration(raw: unknown): ExtensionSettings {
   }
   if (!SupportedLanguageSchema.safeParse(migrated.nativeLang).success) {
     delete migrated.nativeLang;
+  }
+  if (!ThemeModeSchema.safeParse(migrated.theme).success) {
+    delete migrated.theme;
   }
 
   const parsed = ExtensionSettingsSchema.safeParse(migrated);

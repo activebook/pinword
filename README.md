@@ -26,10 +26,10 @@
 
 - Click the **Pinword** toolbar icon → **History** → click the starter café scene to explore immediately.
 - Open **Settings** in the popup to paste a Gemini or OpenAI-compatible API key and pick your target language, native language, and CEFR level (`A1`–`C2`).
-- Right-click any image → **Pin vocabulary in this image**.
-- On any HTML5 video (or double right-click on YouTube) → **Pin vocabulary in this video frame**, click the pin icon in the YouTube control bar, or press `Alt+Shift+V`.
-- Press `Alt+Shift+L` (or right-click page → **Select area to learn vocabulary**) to drag-select any screen region.
-- Inside the Lightbox: `←`/`→` switch pins, `Space` plays audio, `Q` toggles Quiz Mode, `Esc` closes.
+- Right-click anywhere on an image, video, or page → **Pin vocabulary** (single top-level context menu item; detects images, overlays, videos, or falls back to region drag).
+- On YouTube, click the pin icon in the player control bar or press `Alt+Shift+V` (`⌥⇧V` on macOS).
+- Press `Alt+Shift+L` (`⌥⇧L` on macOS) or click **Select Area** in the popup to drag-select any screen region.
+- Use the Sun/Moon toggle in the popup header (or **Settings → Appearance**) to switch between **Dark**, **Light**, and **System** themes.
 
 ## Development
 
