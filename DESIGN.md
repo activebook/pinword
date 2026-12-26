@@ -52,4 +52,4 @@ Idle
 - Active highlight: `#f59e0b` (amber-500) for focused pin anchors, Quiz markers, and saved state.
 - Text: `#f8fafc` primary, `#cbd5e1` secondary, `#94a3b8` muted.
 - **3-row Zero-CLS grid (`1fr auto 1fr`):** Top bar grows upward, compact Bottom Word Dock (`min-height: 108px`) grows downward, and the center photo stays locked at 0 px vertical shift.
-- **Themes:** Supports **Dark** (default), **Light**, and **System** across both popup and floating canvas (synced live via `chrome.storage.onChanged`).
+- **Themes:** Supports **System** (default), **Dark**, and **Light** across both popup and floating canvas (synced live via `chrome.storage.onChanged`).

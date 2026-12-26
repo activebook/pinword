@@ -1,10 +1,13 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deflateSync } from 'node:zlib';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const outDir = resolve(__dirname, '../public/icons');
+const sourceIcon = resolve(outDir, 'icon_1024.png');
+const targetSizes = [16, 32, 48, 128];
 
 const CRC_TABLE = new Uint32Array(256);
 for (let i = 0; i < 256; i++) {
@@ -130,7 +133,16 @@ function renderIcon(size) {
 }
 
 mkdirSync(outDir, { recursive: true });
-for (const size of [16, 48, 128]) {
-  writeFileSync(resolve(outDir, `icon${size}.png`), renderIcon(size));
+if (existsSync(sourceIcon)) {
+  for (const size of targetSizes) {
+    execFileSync('sips', ['-z', String(size), String(size), sourceIcon, '--out', resolve(outDir, `icon${size}.png`)], {
+      stdio: 'ignore',
+    });
+  }
+  console.log('Generated icons from icon_1024.png: icon16.png, icon32.png, icon48.png, icon128.png');
+} else {
+  for (const size of targetSizes) {
+    writeFileSync(resolve(outDir, `icon${size}.png`), renderIcon(size));
+  }
+  console.log('Generated fallback icons: icon16.png, icon32.png, icon48.png, icon128.png');
 }
-console.log('Generated icons: icon16.png, icon48.png, icon128.png');

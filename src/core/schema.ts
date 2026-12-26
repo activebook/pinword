@@ -123,7 +123,7 @@ export const ExtensionSettingsSchema = z.object({
   maxItems: z.number().int().min(3).max(12).default(8),
   youtubeButtonEnabled: z.boolean().default(true),
   saveHistory: z.boolean().default(true),
-  theme: ThemeModeSchema.default('dark'),
+  theme: ThemeModeSchema.default('system'),
 });
 export type ExtensionSettings = z.infer<typeof ExtensionSettingsSchema>;
 

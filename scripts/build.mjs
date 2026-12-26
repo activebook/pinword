@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
@@ -10,7 +10,7 @@ const distDir = resolve(rootDir, 'dist');
 const publicDir = resolve(rootDir, 'public');
 const iconsDir = resolve(publicDir, 'icons');
 
-const requiredIcons = ['icon16.png', 'icon48.png', 'icon128.png'];
+const requiredIcons = ['icon16.png', 'icon32.png', 'icon48.png', 'icon128.png'];
 if (!requiredIcons.every((name) => existsSync(resolve(iconsDir, name)))) {
   execFileSync(process.execPath, [resolve(__dirname, 'generate-icons.mjs')], { stdio: 'inherit' });
 }
@@ -99,13 +99,11 @@ await build({
   },
 });
 
-// Copy manifest.json and icons
+// Copy manifest.json and runtime icons (exclude source icon_1024.png)
 copyFileSync(resolve(publicDir, 'manifest.json'), resolve(distDir, 'manifest.json'));
 mkdirSync(resolve(distDir, 'icons'), { recursive: true });
-for (const file of readdirSync(iconsDir)) {
-  if (file.endsWith('.png')) {
-    copyFileSync(resolve(iconsDir, file), resolve(distDir, 'icons', file));
-  }
+for (const file of requiredIcons) {
+  copyFileSync(resolve(iconsDir, file), resolve(distDir, 'icons', file));
 }
 
 // Post-build assertions
@@ -115,9 +113,7 @@ const expectedFiles = [
   'content.js',
   'popup.html',
   'viewer.html',
-  'icons/icon16.png',
-  'icons/icon48.png',
-  'icons/icon128.png',
+  ...requiredIcons.map((file) => `icons/${file}`),
 ];
 for (const rel of expectedFiles) {
   if (!existsSync(resolve(distDir, rel))) {
