@@ -35,7 +35,7 @@ const PREVIEW_CARDS: SavedCard[] = SAMPLE_SCENE_ANALYSIS.annotations.slice(0, 3)
   target_lang: 'English',
   native_lang: 'Simplified Chinese',
   thumbnail_data_url: '',
-  source_url: 'scenelex://sample-cafe',
+  source_url: 'pinword://sample-cafe',
   source_title: 'Sample Café Counter',
   box: ann.box,
 }));
@@ -240,13 +240,13 @@ async function init(): Promise<void> {
 
   getEl('btn-export-json').addEventListener('click', () => {
     const json = serializeExportArchive(cachedCards);
-    downloadTextFile(`scenelex-deck-${new Date().toISOString().slice(0, 10)}.json`, json, 'application/json');
+    downloadTextFile(`pinword-deck-${new Date().toISOString().slice(0, 10)}.json`, json, 'application/json');
     showStatus(getEl('deck-status'), `Exported ${cachedCards.length} cards to JSON.`);
   });
 
   getEl('btn-export-anki').addEventListener('click', () => {
     const tsv = formatAnkiTsv(cachedCards);
-    downloadTextFile(`scenelex-anki-${new Date().toISOString().slice(0, 10)}.tsv`, tsv, 'text/tab-separated-values');
+    downloadTextFile(`pinword-anki-${new Date().toISOString().slice(0, 10)}.tsv`, tsv, 'text/tab-separated-values');
     showStatus(getEl('deck-status'), `Exported ${cachedCards.length} cards as Anki TSV.`);
   });
 

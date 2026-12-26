@@ -1,4 +1,4 @@
-# Spec 001: SceneLex MVP Unpacked Chrome MV3 Extension
+# Spec 001: Pinword MVP Unpacked Chrome MV3 Extension
 
 Status: Ready for Sign-off
 

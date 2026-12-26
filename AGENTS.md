@@ -1,4 +1,4 @@
-# SceneLex
+# Pinword
 
 > Last verified: 2026-12-25
 

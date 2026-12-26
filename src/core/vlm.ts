@@ -110,7 +110,7 @@ function finalizeAnalysis(
   if (!parsed.success) {
     return err({
       kind: 'invalid_response',
-      message: 'Model JSON did not match the SceneLex schema.',
+      message: 'Model JSON did not match the Pinword schema.',
     });
   }
 

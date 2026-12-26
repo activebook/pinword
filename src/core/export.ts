@@ -29,7 +29,7 @@ export function parseExportArchive(rawJson: string): Result<ExportArchiveV1, str
 
   const validated = ExportArchiveV1Schema.safeParse(parsedJson);
   if (!validated.success) {
-    return err('JSON does not match SceneLex export schema v1.0.');
+    return err('JSON does not match Pinword export schema v1.0.');
   }
   return ok(validated.data);
 }

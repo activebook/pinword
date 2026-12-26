@@ -4,7 +4,7 @@ Status: Accepted · Date: 2026-12-25
 
 ## Decision
 
-Build SceneLex MVP as a local-first Chrome Manifest V3 extension using Bring Your Own Key (BYOK) stored in `chrome.storage.local` and flashcards/cache stored in IndexedDB, with no backend server.
+Build Pinword MVP as a local-first Chrome Manifest V3 extension using Bring Your Own Key (BYOK) stored in `chrome.storage.local` and flashcards/cache stored in IndexedDB, with no backend server.
 
 ## Why
 

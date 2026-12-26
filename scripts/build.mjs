@@ -87,7 +87,7 @@ await build({
     minify: true,
     lib: {
       entry: resolve(rootDir, 'src/extension/content/index.ts'),
-      name: 'SceneLexContent',
+      name: 'PinwordContent',
       formats: ['iife'],
       fileName: () => 'content.js',
     },
@@ -130,4 +130,4 @@ if (/^\s*(import|export)\b/m.test(contentCode)) {
   throw new Error('Build verification failed: dist/content.js contains top-level ESM import/export');
 }
 
-console.log('✓ SceneLex MV3 build complete and verified in dist/');
+console.log('✓ Pinword MV3 build complete and verified in dist/');

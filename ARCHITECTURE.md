@@ -2,7 +2,7 @@
 
 > Last verified: 2026-12-25
 
-SceneLex separates a framework-agnostic pure TypeScript core from a thin Chrome Manifest V3 extension shell (D-001).
+Pinword separates a framework-agnostic pure TypeScript core from a thin Chrome Manifest V3 extension shell (D-001).
 
 ## Module Boundaries
 
@@ -35,7 +35,7 @@ Trigger (Context Menu / YouTube Button / Hotkey)
 ## Storage & Privacy
 
 - `chrome.storage.local`: validated `ExtensionSettings` (provider, API key, model, languages, CEFR level, reveal mode).
-- `IndexedDB` (`SceneLexDB`, version 1):
+- `IndexedDB` (`PinwordDB`, version 1):
   - `analyses`: LRU-capped cache (50 entries) keyed by `computeCacheKey()`.
   - `cards`: saved `SavedCard` flashcards with cropped JPEG thumbnails (`<= 280 px` wide).
 - No remote telemetry, no backend proxy, and no key interpolation in error diagnostics.

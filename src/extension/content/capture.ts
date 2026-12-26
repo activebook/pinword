@@ -166,7 +166,7 @@ export function waitTwoFrames(): Promise<void> {
 export function startRegionSelection(): Promise<CropRect | null> {
   return new Promise((resolve) => {
     const host = document.createElement('div');
-    host.id = 'scene-lex-region-host';
+    host.id = 'pinword-region-host';
     host.style.cssText = 'all:initial;position:fixed;inset:0;z-index:2147483647;';
     const shadow = host.attachShadow({ mode: 'open' });
 
@@ -300,7 +300,7 @@ export function startRegionSelection(): Promise<CropRect | null> {
   });
 }
 
-const YT_BTN_ID = 'scene-lex-yt-pin-btn';
+const YT_BTN_ID = 'pinword-yt-pin-btn';
 
 export function mountYouTubeControlButton(onTrigger: () => void): void {
   if (!window.location.hostname.includes('youtube.com')) return;
@@ -313,7 +313,7 @@ export function mountYouTubeControlButton(onTrigger: () => void): void {
     btn.id = YT_BTN_ID;
     btn.className = 'ytp-button';
     btn.type = 'button';
-    btn.title = 'SceneLex: Pin vocabulary in this video frame (Alt+Shift+V)';
+    btn.title = 'Pinword: Pin vocabulary in this video frame (Alt+Shift+V)';
     btn.setAttribute('aria-label', 'Pin vocabulary in this video frame');
     btn.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;vertical-align:top;';
 

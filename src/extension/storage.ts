@@ -9,8 +9,8 @@ import {
   type SceneAnalysis,
 } from '../core/schema';
 
-const SETTINGS_STORAGE_KEY = 'sceneLexSettingsV1';
-const DB_NAME = 'SceneLexDB';
+const SETTINGS_STORAGE_KEY = 'pinwordSettingsV1';
+const DB_NAME = 'PinwordDB';
 const DB_VERSION = 1;
 const STORE_ANALYSES = 'analyses';
 const STORE_CARDS = 'cards';

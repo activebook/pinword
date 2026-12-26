@@ -20,7 +20,7 @@ export interface ErrorPillCallbacks {
   readonly onDismiss: () => void;
 }
 
-const HOST_ID = 'scene-lex-shadow-host';
+const HOST_ID = 'pinword-shadow-host';
 
 function formatTimestamp(sec: number): string {
   const m = Math.floor(sec / 60);
@@ -40,7 +40,7 @@ function speakText(text: string): void {
   }
 }
 
-export class SceneLexOverlay {
+export class PinwordOverlay {
   private host: HTMLDivElement | null = null;
   private shadow: ShadowRoot | null = null;
   private layerRoot: HTMLDivElement | null = null;
@@ -354,7 +354,7 @@ export class SceneLexOverlay {
     const modal = document.createElement('div');
     modal.className = 'sl-modal';
     modal.setAttribute('role', 'dialog');
-    modal.setAttribute('aria-label', 'SceneLex vocabulary lightbox');
+    modal.setAttribute('aria-label', 'Pinword vocabulary lightbox');
 
     // Top bar
     const topbar = document.createElement('div');
@@ -364,7 +364,7 @@ export class SceneLexOverlay {
     brand.className = 'sl-brand';
     const brandDot = document.createElement('span');
     brandDot.className = 'sl-brand-dot';
-    brand.append(brandDot, document.createTextNode('SceneLex'));
+    brand.append(brandDot, document.createTextNode('Pinword'));
 
     const levelSelect = document.createElement('select');
     levelSelect.className = 'sl-select';

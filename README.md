@@ -1,6 +1,6 @@
-# SceneLex
+# Pinword
 
-**SceneLex** is a local-first Chrome extension (Manifest V3) that turns web images, news photographs, screenshots, and paused HTML5/YouTube video frames into interactive, pinned vocabulary cards tailored to your target language and CEFR level.
+**Pinword** is a local-first Chrome extension (Manifest V3) that turns web images, news photographs, screenshots, and paused HTML5/YouTube video frames into interactive, pinned vocabulary cards tailored to your target language and CEFR level.
 
 ## Features
 
@@ -24,7 +24,7 @@
 
 ## Quick Usage
 
-- Click the **SceneLex** toolbar icon → **Try Sample Scene** to explore the interactive Lightbox immediately.
+- Click the **Pinword** toolbar icon → **Try Sample Scene** to explore the interactive Lightbox immediately.
 - Open **Settings** in the popup to paste a Gemini or OpenAI-compatible API key and pick your target language, native language, and CEFR level (`A1`–`C2`).
 - Right-click any image → **Pin vocabulary in this image**.
 - On any HTML5 video (or double right-click on YouTube) → **Pin vocabulary in this video frame**, click the pin icon in the YouTube control bar, or press `Alt+Shift+V`.

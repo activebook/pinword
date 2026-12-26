@@ -26,9 +26,9 @@ import {
   saveSettings,
 } from './storage';
 
-const MENU_IMAGE = 'scene-lex-pin-image';
-const MENU_VIDEO = 'scene-lex-pin-video';
-const MENU_REGION = 'scene-lex-select-region';
+const MENU_IMAGE = 'pinword-pin-image';
+const MENU_VIDEO = 'pinword-pin-video';
+const MENU_REGION = 'pinword-select-region';
 
 function setupContextMenus(): void {
   chrome.contextMenus.removeAll(() => {

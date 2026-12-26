@@ -2,7 +2,7 @@
 
 > Last verified: 2026-12-25
 
-SceneLex preserves reading and watching flow by avoiding the Chrome Side Panel entirely (D-002). Active learning happens inside a centered Shadow DOM Lightbox; administration and deck review live in the toolbar popup.
+Pinword preserves reading and watching flow by avoiding the Chrome Side Panel entirely (D-002). Active learning happens inside a centered Shadow DOM Lightbox; administration and deck review live in the toolbar popup.
 
 ## UX State Machine
 

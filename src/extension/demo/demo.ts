@@ -1,9 +1,9 @@
 import { SAMPLE_SCENE_ANALYSIS, SAMPLE_SCENE_DATA_URL } from '../../core/sampleScene';
 import type { CefrLevel, SceneAnnotation } from '../../core/schema';
-import { SceneLexOverlay } from '../content/overlay';
+import { PinwordOverlay } from '../content/overlay';
 import type { AnalyzeSuccessPayload } from '../messages';
 
-const overlay = new SceneLexOverlay();
+const overlay = new PinwordOverlay();
 
 const photo = document.getElementById('sample-photo');
 if (photo instanceof HTMLImageElement) {
@@ -16,7 +16,7 @@ const samplePayload: AnalyzeSuccessPayload = {
   cefrLevel: 'B1',
   targetLang: 'English',
   nativeLang: 'Simplified Chinese',
-  sourceUrl: 'scenelex://sample-cafe',
+  sourceUrl: 'pinword://sample-cafe',
   sourceTitle: 'Sample Specialty Café Counter',
   fromCache: true,
 };

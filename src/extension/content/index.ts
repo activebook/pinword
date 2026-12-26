@@ -17,17 +17,17 @@ import {
   mountYouTubeControlButton,
   startRegionSelection,
 } from './capture';
-import { SceneLexOverlay } from './overlay';
+import { PinwordOverlay } from './overlay';
 
 interface GlobalWindowWithFlag extends Window {
-  __sceneLexInitialized?: boolean;
+  __pinwordInitialized?: boolean;
 }
 
 const win = window as GlobalWindowWithFlag;
-if (!win.__sceneLexInitialized) {
-  win.__sceneLexInitialized = true;
+if (!win.__pinwordInitialized) {
+  win.__pinwordInitialized = true;
 
-  const overlay = new SceneLexOverlay();
+  const overlay = new PinwordOverlay();
   let requestSeq = 0;
   let pausedVideoForModal: HTMLVideoElement | null = null;
 
@@ -81,7 +81,7 @@ if (!win.__sceneLexInitialized) {
 
   function lastActionWithLevel(level: CefrLevel, _fallback: () => void): void {
     if (!lastRequestBuilder || !currentPayload) return;
-    if (currentPayload.sourceUrl === 'scenelex://sample-cafe') {
+    if (currentPayload.sourceUrl === 'pinword://sample-cafe') {
       // Bundled sample scene switches badge locally without consuming API calls
       const updated: AnalyzeSuccessPayload = { ...currentPayload, cefrLevel: level };
       currentPayload = updated;
@@ -98,7 +98,7 @@ if (!win.__sceneLexInitialized) {
       cefrLevel: 'B1',
       targetLang: 'English',
       nativeLang: 'Simplified Chinese',
-      sourceUrl: 'scenelex://sample-cafe',
+      sourceUrl: 'pinword://sample-cafe',
       sourceTitle: 'Sample Specialty Café Counter',
       fromCache: true,
     };

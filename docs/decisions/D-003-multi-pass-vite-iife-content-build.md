@@ -4,7 +4,7 @@ Status: Accepted · Date: 2026-12-25
 
 ## Decision
 
-Bundle SceneLex using a programmatic three-pass Vite script (`scripts/build.mjs`): HTML entries (`popup.html`, `demo.html`), ESM service worker (`background.js`), and a single self-contained IIFE content script (`content.js`).
+Bundle Pinword using a programmatic three-pass Vite script (`scripts/build.mjs`): HTML entries (`popup.html`, `demo.html`), ESM service worker (`background.js`), and a single self-contained IIFE content script (`content.js`).
 
 ## Why
 
