@@ -435,6 +435,21 @@ export async function deleteSavedCard(cardId: string): Promise<void> {
   }
 }
 
+export async function deleteSavedCards(cardIds: readonly string[]): Promise<number> {
+  if (cardIds.length === 0) return 0;
+  const db = await openDb();
+  try {
+    const tx = db.transaction(STORE_CARDS, 'readwrite');
+    const store = tx.objectStore(STORE_CARDS);
+    for (const id of cardIds) {
+      await reqToPromise(store.delete(id));
+    }
+    return cardIds.length;
+  } finally {
+    db.close();
+  }
+}
+
 export async function mergeIntoSavedCards(
   incoming: readonly SavedCard[],
 ): Promise<{ addedCount: number; skippedCount: number; total: number }> {

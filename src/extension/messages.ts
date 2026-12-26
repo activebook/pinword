@@ -90,6 +90,7 @@ export type ContentToBgMessage =
       readonly videoTimestampSec?: number;
     }
   | { readonly kind: 'DELETE_CARD'; readonly cardId: string }
+  | { readonly kind: 'DELETE_CARDS'; readonly cardIds: readonly string[] }
   | { readonly kind: 'LIST_CARDS' }
   | { readonly kind: 'GET_SETTINGS' }
   | { readonly kind: 'SAVE_SETTINGS'; readonly settings: ExtensionSettings }

@@ -41,8 +41,8 @@ Idle
 
 ### 4. Toolbar Popup (420 px)
 - Single-row header: `Pinword` brand + **`Select Area`**. The bundled sample café scene is seeded once into `History` as the oldest (bottom) item so users can open or delete it anytime—no separate demo page.
-- **History tab:** locally cached scenes sorted newest-first (sample oldest) with thumbnails, domain/pin count/relative time, per-row trash icon, **`Clear`** multi-select mode (`Select all` + `Delete (N)`), live storage usage, and one-click reopen (`viewer.html?history=<hash>` fallback on restricted tabs).
-- **Deck tab:** saved cards with cropped thumbnails, horizontal speaker & trash icon buttons, Export JSON, Import JSON (idempotent merge summary), Export Anki TSV.
+- **History tab:** locally cached scenes sorted newest-first (sample oldest) with thumbnails, domain/pin count/relative time, per-row trash icon with inline `✓`/`×` confirm, **`Clear`** multi-select mode (`Select all` + `Delete (N)`), live storage usage, and one-click reopen (`viewer.html?history=<hash>` fallback on restricted tabs).
+- **Deck tab:** saved cards with cropped thumbnails, horizontal speaker & trash icon buttons with inline `✓`/`×` confirm, **`Clear`** multi-select mode (identical to History), Export JSON, Import JSON (idempotent merge summary), and Export Anki TSV.
 - **Settings tab:** Provider (`Gemini` / `OpenAI-Compatible`), per-provider API keys/base URLs/models, fixed 10-language target/native dropdowns, default CEFR level, reveal behavior, YouTube button toggle, and local history privacy toggle.
 
 ## Visual Tokens

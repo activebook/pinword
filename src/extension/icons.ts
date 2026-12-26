@@ -65,3 +65,9 @@ export function createChevronIcon(dir: 'left' | 'right', size: number = 15): SVG
   addPath(svg, dir === 'left' ? 'm15 18-6-6 6-6' : 'm9 18 6-6-6-6');
   return svg;
 }
+
+export function createCheckIcon(size: number = 15): SVGSVGElement {
+  const svg = makeSvg(size);
+  addPath(svg, 'M20 6 9 17l-5-5');
+  return svg;
+}

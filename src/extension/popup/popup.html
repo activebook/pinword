@@ -48,11 +48,22 @@
       </section>
 
       <section id="panel-deck" class="panel">
-        <div class="deck-toolbar">
+        <div id="deck-toolbar-normal" class="deck-toolbar">
           <button id="btn-export-json" class="btn-mini" type="button">Export JSON</button>
           <button id="btn-import-json" class="btn-mini" type="button">Import JSON</button>
-          <button id="btn-export-anki" class="btn-mini" type="button">Export Anki TSV</button>
+          <button id="btn-export-anki" class="btn-mini" type="button">Anki TSV</button>
+          <button id="btn-deck-clear-mode" class="btn-mini push-right" type="button">Clear</button>
           <input id="input-import-file" type="file" accept="application/json,.json" hidden />
+        </div>
+        <div id="deck-toolbar-select" class="history-toolbar" hidden>
+          <label class="select-all-row">
+            <input id="checkbox-deck-select-all" type="checkbox" />
+            <span>Select all</span>
+          </label>
+          <div class="select-actions">
+            <button id="btn-deck-delete-selected" class="btn-mini btn-danger" type="button" disabled>Delete (0)</button>
+            <button id="btn-deck-cancel-clear" class="btn-mini" type="button">Cancel</button>
+          </div>
         </div>
         <div id="deck-status" class="status-line" hidden></div>
         <div id="deck-list" class="deck-list"></div>

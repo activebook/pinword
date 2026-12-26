@@ -19,6 +19,7 @@ import {
   deleteHistoryScene,
   deleteHistoryScenes,
   deleteSavedCard,
+  deleteSavedCards,
   ensureDefaultSampleInHistory,
   getCachedAnalysis,
   getHistoryScene,
@@ -222,6 +223,9 @@ async function handleMessage(
       await deleteSavedCard(msg.cardId);
       return ok(true);
 
+    case 'DELETE_CARDS':
+      return deleteSavedCards(msg.cardIds);
+
     case 'MERGE_CARDS':
       return mergeIntoSavedCards(msg.cards);
 
@@ -354,6 +358,7 @@ const VALID_MESSAGE_KINDS: ReadonlySet<string> = new Set<ContentToBgMessage['kin
   'CAPTURE_VISIBLE_RECT',
   'SAVE_CARD',
   'DELETE_CARD',
+  'DELETE_CARDS',
   'LIST_CARDS',
   'GET_SETTINGS',
   'SAVE_SETTINGS',
