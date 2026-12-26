@@ -16,14 +16,21 @@ import type {
   SaveCardResponse,
 } from './messages';
 import {
+  clearUnstarredHistory,
+  deleteHistoryScene,
   deleteSavedCard,
   getCachedAnalysis,
+  getHistoryScene,
+  getHistoryStats,
+  listHistorySummaries,
   listSavedCards,
   loadSettings,
   mergeIntoSavedCards,
   putCachedAnalysis,
   putSavedCard,
+  saveSceneToHistory,
   saveSettings,
+  toggleHistoryStar,
 } from './storage';
 
 const MENU_IMAGE = 'pinword-pin-image';
@@ -118,6 +125,20 @@ async function runAnalysisPipeline(params: {
 
   const cached = await getCachedAnalysis(cacheKey);
   if (cached) {
+    let starred = false;
+    if (settings.saveHistory) {
+      starred = await saveSceneToHistory({
+        imageHash,
+        imageBlob: params.encoded.blob,
+        analysis: cached,
+        cefrLevel: settings.cefrLevel,
+        targetLang: settings.targetLang,
+        nativeLang: settings.nativeLang,
+        sourceUrl: params.sourceUrl,
+        sourceTitle: params.sourceTitle,
+        videoTimestampSec: params.videoTimestampSec,
+      });
+    }
     return ok({
       analysis: cached,
       imageDataUrl: params.encoded.dataUrl,
@@ -128,6 +149,8 @@ async function runAnalysisPipeline(params: {
       sourceTitle: params.sourceTitle,
       videoTimestampSec: params.videoTimestampSec,
       fromCache: true,
+      imageHash: settings.saveHistory ? imageHash : undefined,
+      starred,
     });
   }
 
@@ -146,6 +169,21 @@ async function runAnalysisPipeline(params: {
 
   await putCachedAnalysis(cacheKey, vlmResult.value);
 
+  let starred = false;
+  if (settings.saveHistory) {
+    starred = await saveSceneToHistory({
+      imageHash,
+      imageBlob: params.encoded.blob,
+      analysis: vlmResult.value,
+      cefrLevel: settings.cefrLevel,
+      targetLang: settings.targetLang,
+      nativeLang: settings.nativeLang,
+      sourceUrl: params.sourceUrl,
+      sourceTitle: params.sourceTitle,
+      videoTimestampSec: params.videoTimestampSec,
+    });
+  }
+
   return ok({
     analysis: vlmResult.value,
     imageDataUrl: params.encoded.dataUrl,
@@ -156,6 +194,8 @@ async function runAnalysisPipeline(params: {
     sourceTitle: params.sourceTitle,
     videoTimestampSec: params.videoTimestampSec,
     fromCache: false,
+    imageHash: settings.saveHistory ? imageHash : undefined,
+    starred,
   });
 }
 
@@ -192,6 +232,25 @@ async function handleMessage(
     case 'TRIGGER_POPUP_SETTINGS_HINT':
       await chrome.tabs.create({ url: chrome.runtime.getURL('demo.html?mode=open') });
       return ok(true);
+
+    case 'LIST_HISTORY':
+      return listHistorySummaries();
+
+    case 'GET_HISTORY_SCENE':
+      return getHistoryScene(msg.imageHash, msg.variantKey);
+
+    case 'TOGGLE_HISTORY_STAR':
+      return toggleHistoryStar(msg.imageHash);
+
+    case 'DELETE_HISTORY_SCENE':
+      await deleteHistoryScene(msg.imageHash);
+      return ok(true);
+
+    case 'CLEAR_UNSTARRED_HISTORY':
+      return clearUnstarredHistory();
+
+    case 'GET_HISTORY_STATS':
+      return getHistoryStats();
 
     case 'ANALYZE_DATA_URL': {
       const encoded = await downscaleDataUrl(msg.imageDataUrl, 1024, true);
@@ -310,6 +369,12 @@ const VALID_MESSAGE_KINDS: ReadonlySet<string> = new Set<ContentToBgMessage['kin
   'MERGE_CARDS',
   'OPEN_DEMO_TAB',
   'TRIGGER_POPUP_SETTINGS_HINT',
+  'LIST_HISTORY',
+  'GET_HISTORY_SCENE',
+  'TOGGLE_HISTORY_STAR',
+  'DELETE_HISTORY_SCENE',
+  'CLEAR_UNSTARRED_HISTORY',
+  'GET_HISTORY_STATS',
 ]);
 
 function isContentToBgMessage(value: unknown): value is ContentToBgMessage {

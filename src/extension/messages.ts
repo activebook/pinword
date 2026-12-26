@@ -27,6 +27,30 @@ export interface AnalyzeSuccessPayload {
   readonly sourceTitle: string;
   readonly videoTimestampSec?: number;
   readonly fromCache: boolean;
+  readonly imageHash?: string;
+  readonly starred?: boolean;
+}
+
+export interface SceneHistorySummary {
+  readonly imageHash: string;
+  readonly updatedAt: string;
+  readonly starred: boolean;
+  readonly sourceUrl: string;
+  readonly sourceTitle: string;
+  readonly cefrLevel: CefrLevel;
+  readonly targetLang: string;
+  readonly nativeLang: string;
+  readonly pinCount: number;
+  readonly summaryTarget: string;
+  readonly thumbnailDataUrl: string;
+  readonly variantCount: number;
+  readonly videoTimestampSec?: number;
+}
+
+export interface HistoryStorageStats {
+  readonly sceneCount: number;
+  readonly starredCount: number;
+  readonly usageBytes?: number;
 }
 
 export type ContentToBgMessage =
@@ -74,13 +98,20 @@ export type ContentToBgMessage =
   | { readonly kind: 'SAVE_SETTINGS'; readonly settings: ExtensionSettings }
   | { readonly kind: 'MERGE_CARDS'; readonly cards: readonly SavedCard[] }
   | { readonly kind: 'OPEN_DEMO_TAB' }
-  | { readonly kind: 'TRIGGER_POPUP_SETTINGS_HINT' };
+  | { readonly kind: 'TRIGGER_POPUP_SETTINGS_HINT' }
+  | { readonly kind: 'LIST_HISTORY' }
+  | { readonly kind: 'GET_HISTORY_SCENE'; readonly imageHash: string; readonly variantKey?: string }
+  | { readonly kind: 'TOGGLE_HISTORY_STAR'; readonly imageHash: string }
+  | { readonly kind: 'DELETE_HISTORY_SCENE'; readonly imageHash: string }
+  | { readonly kind: 'CLEAR_UNSTARRED_HISTORY' }
+  | { readonly kind: 'GET_HISTORY_STATS' };
 
 export type BgToContentMessage =
   | { readonly kind: 'START_REGION_SELECT' }
   | { readonly kind: 'CAPTURE_ACTIVE_VIDEO' }
   | { readonly kind: 'TRIGGER_CONTEXT_CAPTURE'; readonly srcUrl?: string; readonly mediaType?: string }
-  | { readonly kind: 'SHOW_SAMPLE_SCENE' };
+  | { readonly kind: 'SHOW_SAMPLE_SCENE' }
+  | { readonly kind: 'SHOW_HISTORY_SCENE'; readonly payload: AnalyzeSuccessPayload };
 
 export type AnalyzeResponse = Result<AnalyzeSuccessPayload, AppError>;
 export type CropAndAnalyzeResponse = AnalyzeResponse;

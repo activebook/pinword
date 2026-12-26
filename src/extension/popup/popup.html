@@ -20,7 +20,10 @@
     </header>
 
     <nav class="tabs" role="tablist">
-      <button id="tab-deck" class="tab is-active" type="button" role="tab" aria-selected="true">
+      <button id="tab-history" class="tab is-active" type="button" role="tab" aria-selected="true">
+        History (<span id="history-count">0</span>)
+      </button>
+      <button id="tab-deck" class="tab" type="button" role="tab" aria-selected="false">
         Deck (<span id="deck-count">0</span>)
       </button>
       <button id="tab-settings" class="tab" type="button" role="tab" aria-selected="false">
@@ -29,7 +32,16 @@
     </nav>
 
     <main>
-      <section id="panel-deck" class="panel is-active">
+      <section id="panel-history" class="panel is-active">
+        <div class="history-toolbar">
+          <span id="history-stats" class="history-stats">0 scenes</span>
+          <button id="btn-clear-history" class="btn-mini" type="button">Clear unstarred</button>
+        </div>
+        <div id="history-status" class="status-line" hidden></div>
+        <div id="history-list" class="deck-list"></div>
+      </section>
+
+      <section id="panel-deck" class="panel">
         <div class="deck-toolbar">
           <button id="btn-export-json" class="btn-mini" type="button">Export JSON</button>
           <button id="btn-import-json" class="btn-mini" type="button">Import JSON</button>
@@ -122,6 +134,11 @@
           <label class="checkbox-row">
             <input id="yt-btn-enabled" type="checkbox" />
             <span>Show pin button inside YouTube player bar</span>
+          </label>
+
+          <label class="checkbox-row">
+            <input id="save-history-enabled" type="checkbox" />
+            <span>Save scan history locally (up to 100 scenes)</span>
           </label>
 
           <button class="btn btn-primary" type="submit">Save Settings</button>

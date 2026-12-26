@@ -7,12 +7,13 @@ export interface EncodedImage {
   readonly mimeType: string;
   readonly width: number;
   readonly height: number;
+  readonly blob: Blob;
 }
 
 const MAX_ANALYSIS_DIM = 1024;
 const DEFAULT_JPEG_QUALITY = 0.84;
 
-function blobToDataUrl(blob: Blob): Promise<string> {
+export function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onloadend = () => {
@@ -106,7 +107,31 @@ async function encodeBitmapToJpeg(
     mimeType: parts.mimeType,
     width: dw,
     height: dh,
+    blob,
   });
+}
+
+export async function createSceneThumbnailBlob(
+  sourceBlob: Blob,
+  maxWidth: number = 260,
+): Promise<Blob> {
+  try {
+    const bitmap = await createImageBitmap(sourceBlob);
+    try {
+      const scale = Math.min(1, maxWidth / Math.max(1, bitmap.width));
+      const dw = Math.max(1, Math.round(bitmap.width * scale));
+      const dh = Math.max(1, Math.round(bitmap.height * scale));
+      const canvas = new OffscreenCanvas(dw, dh);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return sourceBlob;
+      ctx.drawImage(bitmap, 0, 0, bitmap.width, bitmap.height, 0, 0, dw, dh);
+      return await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.76 });
+    } finally {
+      bitmap.close();
+    }
+  } catch {
+    return sourceBlob;
+  }
 }
 
 export async function fetchImageAsJpeg(

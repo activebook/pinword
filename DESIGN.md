@@ -28,8 +28,8 @@ Idle
 
 ### 2. Two-Zone Editorial Lightbox (centered modal, Shadow DOM)
 - **Mount-once, patch-in-place:** The modal, backdrop, image, and fade animation mount once per open. Pin hover/click, arrow keys, Quiz toggle, summary toggle, and Save mutate classes and text in-place so the screen never flashes.
-- **Top bar:** CEFR level switcher (`A1`–`C2`), one-line scene summary pill (click to toggle Target ↔ Native language), `Quiz` toggle (`Q`), close button (`Esc` / `×`).
-- **Left Diagram Pane:** Centered unobstructed image with numbered target dots (`1`..`N`) and active bounding-box outline only—**zero word pills over the image**. Surrounding word callout cards sit cleanly in balanced left/right rails connected by non-crossing SVG elbow leader lines (`solveSurroundingCallouts`), falling back to a horizontal chip tray below the image on narrow viewports.
+- **Top bar:** CEFR level switcher (`A1`–`C2`), fixed 1-line scene summary pill (click to open floating **Bilingual Scene Brief popover** showing full Target + Native descriptions and `Listen` audio without shifting layout), optional `Keep` star toggle, `Quiz` toggle (`Q`), close button (`Esc` / `×`).
+- **Left Diagram Pane:** Centered unobstructed image with numbered target dots (`1`..`N`) and active bounding-box outline only—**zero word pills over the image**. Surrounding word callout cards sit cleanly in balanced left/right rails (up to `256 px` wide, 2-line wrap to avoid clipping) connected by non-crossing **dual-stroke** SVG elbow leader lines (dark casing halo + off-white core when inactive, amber when active, D-004), falling back to a horizontal chip tray below the image on narrow viewports.
 - **Right Active Word Card (`340px`):** Term, IPA, `Listen` (`window.speechSynthesis`), native translation, CEFR + category badges, contextual example sentence with highlighted target term, optional YouTube timestamp link, `Save to Deck` toggle, and `Prev / Next` controls.
 
 ### 3. Keyboard Controls (Lightbox Open)
@@ -40,8 +40,9 @@ Idle
 
 ### 4. Toolbar Popup (420 px)
 - Quick actions: **Try Sample Scene** (opens lightbox on active tab, or `demo.html?mode=open` on restricted tabs) and **Select Area**.
+- **History tab:** locally cached scenes with thumbnails, domain/pin count/relative time, `Keep` star protection, delete / `Clear unstarred`, live storage usage, and one-click reopen into the full Lightbox (`demo.html?history=<hash>` fallback on restricted tabs).
 - **Deck tab:** saved cards with cropped thumbnails, audio, delete, Export JSON, Import JSON (idempotent merge summary), Export Anki TSV.
-- **Settings tab:** Provider (`Gemini` / `OpenAI-Compatible`), masked API key with local-only notice, model & base URL, target/native languages, default CEFR level, reveal behavior.
+- **Settings tab:** Provider (`Gemini` / `OpenAI-Compatible`), per-provider API keys/base URLs/models, fixed 10-language target/native dropdowns, default CEFR level, reveal behavior, YouTube button toggle, and local history privacy toggle.
 
 ## Visual Tokens
 

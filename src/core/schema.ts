@@ -119,8 +119,32 @@ export const ExtensionSettingsSchema = z.object({
   revealMode: RevealModeSchema.default('attention_aware'),
   maxItems: z.number().int().min(3).max(12).default(8),
   youtubeButtonEnabled: z.boolean().default(true),
+  saveHistory: z.boolean().default(true),
 });
 export type ExtensionSettings = z.infer<typeof ExtensionSettingsSchema>;
+
+export const SceneHistoryVariantSchema = z.object({
+  variantKey: z.string().min(1),
+  cefrLevel: CefrLevelSchema,
+  targetLang: z.string().min(1),
+  nativeLang: z.string().min(1),
+  analysis: SceneAnalysisSchema,
+  analyzedAt: z.string().min(1),
+});
+export type SceneHistoryVariant = z.infer<typeof SceneHistoryVariantSchema>;
+
+export const SceneHistoryMetaSchema = z.object({
+  imageHash: z.string().min(1),
+  createdAt: z.string().min(1),
+  updatedAt: z.string().min(1),
+  starred: z.boolean().default(false),
+  sourceUrl: z.string(),
+  sourceTitle: z.string(),
+  videoTimestampSec: z.number().int().nonnegative().optional(),
+  latestVariantKey: z.string().min(1),
+  variants: z.record(z.string(), SceneHistoryVariantSchema),
+});
+export type SceneHistoryMeta = z.infer<typeof SceneHistoryMetaSchema>;
 
 export const DEFAULT_SETTINGS: ExtensionSettings = ExtensionSettingsSchema.parse({});
 

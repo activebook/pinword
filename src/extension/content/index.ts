@@ -67,6 +67,13 @@ if (!win.__pinwordInitialized) {
           return false;
         }
       },
+      onToggleStar: async (imageHash: string) => {
+        try {
+          return await sendToBg<boolean | null>({ kind: 'TOGGLE_HISTORY_STAR', imageHash });
+        } catch {
+          return null;
+        }
+      },
       onClose: () => {
         if (pausedVideoForModal && pausedVideoForModal.paused) {
           void pausedVideoForModal.play().catch(() => {});
@@ -293,6 +300,7 @@ if (!win.__pinwordInitialized) {
     'CAPTURE_ACTIVE_VIDEO',
     'TRIGGER_CONTEXT_CAPTURE',
     'SHOW_SAMPLE_SCENE',
+    'SHOW_HISTORY_SCENE',
   ]);
 
   function isBgToContentMessage(value: unknown): value is BgToContentMessage {
@@ -320,6 +328,20 @@ if (!win.__pinwordInitialized) {
       case 'SHOW_SAMPLE_SCENE':
         openSampleScene();
         break;
+      case 'SHOW_HISTORY_SCENE': {
+        const reopened = message.payload;
+        currentPayload = reopened;
+        lastRequestBuilder = (level?: CefrLevel): ContentToBgMessage => ({
+          kind: 'ANALYZE_DATA_URL',
+          imageDataUrl: reopened.imageDataUrl,
+          cefrLevelOverride: level,
+          sourceUrl: reopened.sourceUrl,
+          sourceTitle: reopened.sourceTitle,
+          videoTimestampSec: reopened.videoTimestampSec,
+        });
+        overlay.openLightbox(reopened, makeLightboxCallbacks(() => {}));
+        break;
+      }
       default: {
         const _exhaustive: never = message;
         return _exhaustive;

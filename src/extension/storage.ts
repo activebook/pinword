@@ -1,26 +1,53 @@
 import { mergeSavedCards } from '../core/export';
+import { selectHistoryEvictionIds, upsertSceneHistoryMeta } from '../core/history';
 import {
   DEFAULT_SETTINGS,
   ExtensionSettingsSchema,
   SavedCardSchema,
   SceneAnalysisSchema,
+  SceneHistoryMetaSchema,
   parseSettingsWithMigration,
+  type CefrLevel,
   type ExtensionSettings,
   type SavedCard,
   type SceneAnalysis,
+  type SceneHistoryMeta,
 } from '../core/schema';
+import { blobToDataUrl, createSceneThumbnailBlob } from './imageOps';
+import type {
+  AnalyzeSuccessPayload,
+  HistoryStorageStats,
+  SceneHistorySummary,
+} from './messages';
 
 const SETTINGS_STORAGE_KEY = 'pinwordSettingsV1';
 const DB_NAME = 'PinwordDB';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_ANALYSES = 'analyses';
 const STORE_CARDS = 'cards';
+const STORE_HISTORY = 'history';
 const MAX_CACHE_ENTRIES = 50;
+const MAX_HISTORY_ENTRIES = 100;
 
 interface CachedAnalysisRecord {
   readonly key: string;
   readonly analysis: SceneAnalysis;
   readonly savedAt: number;
+}
+
+interface StoredHistoryRecord {
+  readonly imageHash: string;
+  readonly meta: SceneHistoryMeta;
+  readonly imageBlob: Blob;
+  readonly thumbnailBlob: Blob;
+  readonly updatedAt: string;
+}
+
+function isStoredHistoryRecord(value: unknown): value is StoredHistoryRecord {
+  if (typeof value !== 'object' || value === null) return false;
+  if (!('imageHash' in value) || typeof value.imageHash !== 'string') return false;
+  if (!('meta' in value) || !('imageBlob' in value) || !('thumbnailBlob' in value)) return false;
+  return value.imageBlob instanceof Blob && value.thumbnailBlob instanceof Blob;
 }
 
 export async function loadSettings(): Promise<ExtensionSettings> {
@@ -55,6 +82,10 @@ function openDb(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(STORE_CARDS)) {
         const cards = db.createObjectStore(STORE_CARDS, { keyPath: 'id' });
         cards.createIndex('created_at', 'created_at', { unique: false });
+      }
+      if (!db.objectStoreNames.contains(STORE_HISTORY)) {
+        const history = db.createObjectStore(STORE_HISTORY, { keyPath: 'imageHash' });
+        history.createIndex('updatedAt', 'updatedAt', { unique: false });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -117,6 +148,241 @@ export async function putCachedAnalysis(key: string, analysis: SceneAnalysis): P
   } finally {
     db.close();
   }
+}
+
+export async function saveSceneToHistory(input: {
+  readonly imageHash: string;
+  readonly imageBlob: Blob;
+  readonly analysis: SceneAnalysis;
+  readonly cefrLevel: CefrLevel;
+  readonly targetLang: string;
+  readonly nativeLang: string;
+  readonly sourceUrl: string;
+  readonly sourceTitle: string;
+  readonly videoTimestampSec?: number;
+}): Promise<boolean> {
+  const thumbnailBlob = await createSceneThumbnailBlob(input.imageBlob, 260);
+  const nowIso = new Date().toISOString();
+  const db = await openDb();
+  try {
+    const tx = db.transaction(STORE_HISTORY, 'readwrite');
+    const store = tx.objectStore(STORE_HISTORY);
+    const rawExisting: unknown = await reqToPromise(store.get(input.imageHash));
+    const existingMeta =
+      isStoredHistoryRecord(rawExisting)
+        ? (() => {
+            const parsed = SceneHistoryMetaSchema.safeParse(rawExisting.meta);
+            return parsed.success ? parsed.data : null;
+          })()
+        : null;
+
+    const meta = upsertSceneHistoryMeta(existingMeta, {
+      imageHash: input.imageHash,
+      analysis: input.analysis,
+      cefrLevel: input.cefrLevel,
+      targetLang: input.targetLang,
+      nativeLang: input.nativeLang,
+      sourceUrl: input.sourceUrl,
+      sourceTitle: input.sourceTitle,
+      videoTimestampSec: input.videoTimestampSec,
+      nowIso,
+    });
+
+    const record: StoredHistoryRecord = {
+      imageHash: input.imageHash,
+      meta,
+      imageBlob: isStoredHistoryRecord(rawExisting) ? rawExisting.imageBlob : input.imageBlob,
+      thumbnailBlob: isStoredHistoryRecord(rawExisting) ? rawExisting.thumbnailBlob : thumbnailBlob,
+      updatedAt: meta.updatedAt,
+    };
+
+    await reqToPromise(store.put(record));
+
+    const allRows: unknown[] = await reqToPromise(store.getAll());
+    const evictionCandidates = allRows.flatMap((row) => {
+      if (!isStoredHistoryRecord(row)) return [];
+      const parsed = SceneHistoryMetaSchema.safeParse(row.meta);
+      if (!parsed.success) return [];
+      return [
+        {
+          imageHash: parsed.data.imageHash,
+          updatedAt: parsed.data.updatedAt,
+          starred: parsed.data.starred,
+        },
+      ];
+    });
+    const toEvict = selectHistoryEvictionIds(evictionCandidates, MAX_HISTORY_ENTRIES);
+    for (const evictId of toEvict) {
+      await reqToPromise(store.delete(evictId));
+    }
+
+    return meta.starred;
+  } finally {
+    db.close();
+  }
+}
+
+export async function listHistorySummaries(): Promise<SceneHistorySummary[]> {
+  const db = await openDb();
+  try {
+    const tx = db.transaction(STORE_HISTORY, 'readonly');
+    const rows: unknown[] = await reqToPromise(tx.objectStore(STORE_HISTORY).getAll());
+    const summaries: SceneHistorySummary[] = [];
+    for (const row of rows) {
+      if (!isStoredHistoryRecord(row)) continue;
+      const parsed = SceneHistoryMetaSchema.safeParse(row.meta);
+      if (!parsed.success) continue;
+      const meta = parsed.data;
+      const latestVariant =
+        meta.variants[meta.latestVariantKey] ?? Object.values(meta.variants)[0];
+      if (!latestVariant) continue;
+      const thumbnailDataUrl = await blobToDataUrl(row.thumbnailBlob);
+      summaries.push({
+        imageHash: meta.imageHash,
+        updatedAt: meta.updatedAt,
+        starred: meta.starred,
+        sourceUrl: meta.sourceUrl,
+        sourceTitle: meta.sourceTitle,
+        cefrLevel: latestVariant.cefrLevel,
+        targetLang: latestVariant.targetLang,
+        nativeLang: latestVariant.nativeLang,
+        pinCount: latestVariant.analysis.annotations.length,
+        summaryTarget: latestVariant.analysis.scene.summary_target_lang,
+        thumbnailDataUrl,
+        variantCount: Object.keys(meta.variants).length,
+        videoTimestampSec: meta.videoTimestampSec,
+      });
+    }
+    summaries.sort((a, b) => {
+      if (a.starred !== b.starred) return a.starred ? -1 : 1;
+      return b.updatedAt.localeCompare(a.updatedAt);
+    });
+    return summaries;
+  } finally {
+    db.close();
+  }
+}
+
+export async function getHistoryScene(
+  imageHash: string,
+  variantKey?: string,
+): Promise<AnalyzeSuccessPayload | null> {
+  const db = await openDb();
+  try {
+    const tx = db.transaction(STORE_HISTORY, 'readonly');
+    const raw: unknown = await reqToPromise(tx.objectStore(STORE_HISTORY).get(imageHash));
+    if (!isStoredHistoryRecord(raw)) return null;
+    const parsed = SceneHistoryMetaSchema.safeParse(raw.meta);
+    if (!parsed.success) return null;
+    const meta = parsed.data;
+    const variant =
+      (variantKey ? meta.variants[variantKey] : undefined) ??
+      meta.variants[meta.latestVariantKey] ??
+      Object.values(meta.variants)[0];
+    if (!variant) return null;
+    const imageDataUrl = await blobToDataUrl(raw.imageBlob);
+    return {
+      analysis: variant.analysis,
+      imageDataUrl,
+      cefrLevel: variant.cefrLevel,
+      targetLang: variant.targetLang,
+      nativeLang: variant.nativeLang,
+      sourceUrl: meta.sourceUrl,
+      sourceTitle: meta.sourceTitle,
+      videoTimestampSec: meta.videoTimestampSec,
+      fromCache: true,
+      imageHash: meta.imageHash,
+      starred: meta.starred,
+    };
+  } finally {
+    db.close();
+  }
+}
+
+export async function toggleHistoryStar(imageHash: string): Promise<boolean | null> {
+  const db = await openDb();
+  try {
+    const tx = db.transaction(STORE_HISTORY, 'readwrite');
+    const store = tx.objectStore(STORE_HISTORY);
+    const raw: unknown = await reqToPromise(store.get(imageHash));
+    if (!isStoredHistoryRecord(raw)) return null;
+    const parsed = SceneHistoryMetaSchema.safeParse(raw.meta);
+    if (!parsed.success) return null;
+    const nextMeta: SceneHistoryMeta = {
+      ...parsed.data,
+      starred: !parsed.data.starred,
+    };
+    const nextRecord: StoredHistoryRecord = {
+      ...raw,
+      meta: nextMeta,
+    };
+    await reqToPromise(store.put(nextRecord));
+    return nextMeta.starred;
+  } finally {
+    db.close();
+  }
+}
+
+export async function deleteHistoryScene(imageHash: string): Promise<void> {
+  const db = await openDb();
+  try {
+    const tx = db.transaction(STORE_HISTORY, 'readwrite');
+    await reqToPromise(tx.objectStore(STORE_HISTORY).delete(imageHash));
+  } finally {
+    db.close();
+  }
+}
+
+export async function clearUnstarredHistory(): Promise<number> {
+  const db = await openDb();
+  try {
+    const tx = db.transaction(STORE_HISTORY, 'readwrite');
+    const store = tx.objectStore(STORE_HISTORY);
+    const rows: unknown[] = await reqToPromise(store.getAll());
+    let removed = 0;
+    for (const row of rows) {
+      if (!isStoredHistoryRecord(row)) continue;
+      const parsed = SceneHistoryMetaSchema.safeParse(row.meta);
+      if (!parsed.success || !parsed.data.starred) {
+        await reqToPromise(store.delete(row.imageHash));
+        removed += 1;
+      }
+    }
+    return removed;
+  } finally {
+    db.close();
+  }
+}
+
+export async function getHistoryStats(): Promise<HistoryStorageStats> {
+  const db = await openDb();
+  let sceneCount = 0;
+  let starredCount = 0;
+  try {
+    const tx = db.transaction(STORE_HISTORY, 'readonly');
+    const rows: unknown[] = await reqToPromise(tx.objectStore(STORE_HISTORY).getAll());
+    for (const row of rows) {
+      if (!isStoredHistoryRecord(row)) continue;
+      const parsed = SceneHistoryMetaSchema.safeParse(row.meta);
+      if (!parsed.success) continue;
+      sceneCount += 1;
+      if (parsed.data.starred) starredCount += 1;
+    }
+  } finally {
+    db.close();
+  }
+
+  let usageBytes: number | undefined;
+  try {
+    const estimate = await navigator.storage?.estimate();
+    if (estimate && typeof estimate.usage === 'number') {
+      usageBytes = estimate.usage;
+    }
+  } catch {
+    // Storage estimate unsupported
+  }
+
+  return { sceneCount, starredCount, usageBytes };
 }
 
 export async function listSavedCards(): Promise<SavedCard[]> {

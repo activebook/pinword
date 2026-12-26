@@ -1,5 +1,5 @@
 import { formatAnkiTsv, parseExportArchive, serializeExportArchive } from '../../core/export';
-import { SAMPLE_SCENE_ANALYSIS } from '../../core/sampleScene';
+import { SAMPLE_SCENE_ANALYSIS, SAMPLE_SCENE_DATA_URL } from '../../core/sampleScene';
 import {
   CefrLevelSchema,
   DEFAULT_SETTINGS,
@@ -11,7 +11,13 @@ import {
   type ExtensionSettings,
   type SavedCard,
 } from '../../core/schema';
-import type { ContentToBgMessage, MergeCardsResponse } from '../messages';
+import type {
+  AnalyzeSuccessPayload,
+  ContentToBgMessage,
+  HistoryStorageStats,
+  MergeCardsResponse,
+  SceneHistorySummary,
+} from '../messages';
 
 const isExtensionEnv = typeof chrome !== 'undefined' && Boolean(chrome.runtime?.id);
 
@@ -41,6 +47,23 @@ const PREVIEW_CARDS: SavedCard[] = SAMPLE_SCENE_ANALYSIS.annotations.slice(0, 3)
   source_title: 'Sample Café Counter',
   box: ann.box,
 }));
+
+const PREVIEW_HISTORY: SceneHistorySummary[] = [
+  {
+    imageHash: 'sample-preview',
+    updatedAt: new Date().toISOString(),
+    starred: true,
+    sourceUrl: 'pinword://sample-cafe',
+    sourceTitle: 'Sample Specialty Café Counter',
+    cefrLevel: 'B1',
+    targetLang: 'English',
+    nativeLang: 'Simplified Chinese',
+    pinCount: SAMPLE_SCENE_ANALYSIS.annotations.length,
+    summaryTarget: SAMPLE_SCENE_ANALYSIS.scene.summary_target_lang,
+    thumbnailDataUrl: SAMPLE_SCENE_DATA_URL,
+    variantCount: 1,
+  },
+];
 
 async function sendBg<T>(msg: ContentToBgMessage): Promise<T> {
   return chrome.runtime.sendMessage(msg) as Promise<T>;
@@ -72,7 +95,161 @@ function showStatus(el: HTMLElement, text: string, isError: boolean = false): vo
   el.classList.toggle('is-error', isError);
 }
 
+function formatRelativeTime(iso: string): string {
+  const diffSec = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 1000));
+  if (diffSec < 60) return 'just now';
+  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+  return `${Math.floor(diffSec / 86400)}d ago`;
+}
+
+function formatDomain(urlStr: string): string {
+  try {
+    const u = new URL(urlStr);
+    return u.hostname.replace(/^www\./, '');
+  } catch {
+    return urlStr.slice(0, 24);
+  }
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 let cachedCards: SavedCard[] = [];
+let cachedHistory: SceneHistorySummary[] = [];
+
+function renderHistory(items: SceneHistorySummary[], stats?: HistoryStorageStats): void {
+  cachedHistory = items;
+  getEl('history-count').textContent = String(items.length);
+  const statsText = stats?.usageBytes !== undefined
+    ? `${stats.sceneCount} scene(s) · ${stats.starredCount} kept · ${formatBytes(stats.usageBytes)}`
+    : `${items.length} scene(s)`;
+  getEl('history-stats').textContent = statsText;
+
+  const list = getEl('history-list');
+  list.replaceChildren();
+
+  if (items.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'deck-empty';
+    empty.textContent = 'Scanned scenes appear here automatically so you can reopen and quiz them anytime at $0 API cost.';
+    list.append(empty);
+    return;
+  }
+
+  for (const item of items) {
+    const row = document.createElement('div');
+    row.className = item.starred ? 'history-row is-starred' : 'history-row';
+    row.title = 'Click to reopen scene in Lightbox';
+
+    const img = document.createElement('img');
+    img.className = 'history-thumb';
+    img.src = item.thumbnailDataUrl;
+    img.alt = '';
+
+    const content = document.createElement('div');
+    content.className = 'card-content';
+
+    const head = document.createElement('div');
+    head.className = 'card-head';
+    const title = document.createElement('span');
+    title.className = 'card-term';
+    title.textContent = item.sourceTitle ? item.sourceTitle.slice(0, 28) : formatDomain(item.sourceUrl);
+    const badge = document.createElement('span');
+    badge.className = 'card-cefr';
+    badge.textContent = item.cefrLevel;
+    head.append(title, badge);
+
+    const summary = document.createElement('div');
+    summary.className = 'history-summary';
+    summary.textContent = item.summaryTarget;
+
+    const meta = document.createElement('div');
+    meta.className = 'history-meta';
+    const domain = formatDomain(item.sourceUrl);
+    const variantsNote = item.variantCount > 1 ? ` · ${item.variantCount} lvls` : '';
+    meta.textContent = `${domain} · ${item.pinCount} pins${variantsNote} · ${formatRelativeTime(item.updatedAt)}`;
+
+    content.append(head, summary, meta);
+
+    const actions = document.createElement('div');
+    actions.className = 'card-actions';
+
+    const starBtn = document.createElement('button');
+    starBtn.type = 'button';
+    starBtn.className = item.starred ? 'btn-mini btn-star is-starred' : 'btn-mini btn-star';
+    starBtn.textContent = item.starred ? '★ Kept' : '☆ Keep';
+    starBtn.addEventListener('click', async (event) => {
+      event.stopPropagation();
+      if (!isExtensionEnv) return;
+      await sendBg<boolean | null>({ kind: 'TOGGLE_HISTORY_STAR', imageHash: item.imageHash });
+      await refreshHistory();
+    });
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'btn-mini';
+    delBtn.textContent = 'Delete';
+    delBtn.addEventListener('click', async (event) => {
+      event.stopPropagation();
+      if (!isExtensionEnv) {
+        renderHistory(cachedHistory.filter((h) => h.imageHash !== item.imageHash));
+        return;
+      }
+      await sendBg({ kind: 'DELETE_HISTORY_SCENE', imageHash: item.imageHash });
+      await refreshHistory();
+    });
+
+    actions.append(starBtn, delBtn);
+    row.append(img, content, actions);
+    row.addEventListener('click', () => void openHistoryScene(item.imageHash));
+    list.append(row);
+  }
+}
+
+async function refreshHistory(): Promise<void> {
+  if (!isExtensionEnv) {
+    renderHistory(PREVIEW_HISTORY);
+    return;
+  }
+  const [items, stats] = await Promise.all([
+    sendBg<SceneHistorySummary[]>({ kind: 'LIST_HISTORY' }),
+    sendBg<HistoryStorageStats>({ kind: 'GET_HISTORY_STATS' }),
+  ]);
+  renderHistory(items, stats);
+}
+
+async function openHistoryScene(imageHash: string): Promise<void> {
+  if (!isExtensionEnv) {
+    window.open('./demo.html?mode=open', '_blank');
+    return;
+  }
+  const payload = await sendBg<AnalyzeSuccessPayload | null>({
+    kind: 'GET_HISTORY_SCENE',
+    imageHash,
+  });
+  if (!payload) {
+    showStatus(getEl('history-status'), 'Scene is no longer in local history.', true);
+    await refreshHistory();
+    return;
+  }
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (tab?.id && /^https?:\/\//.test(tab.url ?? '')) {
+    try {
+      await chrome.tabs.sendMessage(tab.id, { kind: 'SHOW_HISTORY_SCENE', payload });
+      window.close();
+      return;
+    } catch {
+      // Content script not ready on this tab; open dedicated viewer page
+    }
+  }
+  await chrome.tabs.create({
+    url: chrome.runtime.getURL(`demo.html?history=${encodeURIComponent(imageHash)}`),
+  });
+  window.close();
+}
 
 function renderDeck(cards: SavedCard[]): void {
   cachedCards = cards;
@@ -137,10 +314,7 @@ function renderDeck(cards: SavedCard[]): void {
     delBtn.type = 'button';
     delBtn.textContent = 'Delete';
     delBtn.addEventListener('click', async () => {
-      populateLanguageSelect(getEl<HTMLSelectElement>('target-lang'));
-  populateLanguageSelect(getEl<HTMLSelectElement>('native-lang'));
-
-  if (isExtensionEnv) {
+      if (isExtensionEnv) {
         await sendBg({ kind: 'DELETE_CARD', cardId: card.id });
         renderDeck(await sendBg<SavedCard[]>({ kind: 'LIST_CARDS' }));
       } else {
@@ -184,6 +358,7 @@ function fillSettingsForm(settings: ExtensionSettings): void {
   getEl<HTMLSelectElement>('cefr-level').value = settings.cefrLevel;
   getEl<HTMLSelectElement>('reveal-mode').value = settings.revealMode;
   getEl<HTMLInputElement>('yt-btn-enabled').checked = settings.youtubeButtonEnabled;
+  getEl<HTMLInputElement>('save-history-enabled').checked = settings.saveHistory;
   applyProviderVisibility();
 }
 
@@ -209,7 +384,7 @@ async function openSampleInActiveTab(): Promise<void> {
 
 async function triggerRegionInActiveTab(): Promise<void> {
   if (!isExtensionEnv) {
-    showStatus(getEl('deck-status'), 'Load as unpacked Chrome extension to select regions on web tabs.', true);
+    showStatus(getEl('history-status'), 'Load as unpacked Chrome extension to select regions on web tabs.', true);
     return;
   }
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -222,31 +397,48 @@ async function triggerRegionInActiveTab(): Promise<void> {
       // Fall through to status hint
     }
   }
-  showStatus(getEl('deck-status'), 'Switch to a regular http(s) webpage first to select a region.', true);
+  showStatus(getEl('history-status'), 'Switch to a regular http(s) webpage first to select a region.', true);
 }
 
 async function init(): Promise<void> {
+  const tabHistory = getEl('tab-history');
   const tabDeck = getEl('tab-deck');
   const tabSettings = getEl('tab-settings');
+  const panelHistory = getEl('panel-history');
   const panelDeck = getEl('panel-deck');
   const panelSettings = getEl('panel-settings');
 
-  const selectTab = (which: 'deck' | 'settings') => {
-    const isDeck = which === 'deck';
-    tabDeck.classList.toggle('is-active', isDeck);
-    tabDeck.setAttribute('aria-selected', String(isDeck));
-    tabSettings.classList.toggle('is-active', !isDeck);
-    tabSettings.setAttribute('aria-selected', String(!isDeck));
-    panelDeck.classList.toggle('is-active', isDeck);
-    panelSettings.classList.toggle('is-active', !isDeck);
+  const selectTab = (which: 'history' | 'deck' | 'settings') => {
+    const map = [
+      { key: 'history', tab: tabHistory, panel: panelHistory },
+      { key: 'deck', tab: tabDeck, panel: panelDeck },
+      { key: 'settings', tab: tabSettings, panel: panelSettings },
+    ] as const;
+    for (const entry of map) {
+      const active = entry.key === which;
+      entry.tab.classList.toggle('is-active', active);
+      entry.tab.setAttribute('aria-selected', String(active));
+      entry.panel.classList.toggle('is-active', active);
+    }
   };
 
+  tabHistory.addEventListener('click', () => selectTab('history'));
   tabDeck.addEventListener('click', () => selectTab('deck'));
   tabSettings.addEventListener('click', () => selectTab('settings'));
 
   getEl('btn-sample').addEventListener('click', () => void openSampleInActiveTab());
   getEl('btn-region').addEventListener('click', () => void triggerRegionInActiveTab());
   getEl('provider').addEventListener('change', applyProviderVisibility);
+
+  getEl('btn-clear-history').addEventListener('click', async () => {
+    if (!isExtensionEnv) {
+      renderHistory(cachedHistory.filter((h) => h.starred));
+      return;
+    }
+    const removed = await sendBg<number>({ kind: 'CLEAR_UNSTARRED_HISTORY' });
+    await refreshHistory();
+    showStatus(getEl('history-status'), `Cleared ${removed} unstarred scene(s).`);
+  });
 
   const bindKeyToggle = (inputId: string, btnId: string) => {
     getEl(btnId).addEventListener('click', () => {
@@ -283,10 +475,7 @@ async function init(): Promise<void> {
       showStatus(getEl('deck-status'), parsed.error, true);
       return;
     }
-    populateLanguageSelect(getEl<HTMLSelectElement>('target-lang'));
-  populateLanguageSelect(getEl<HTMLSelectElement>('native-lang'));
-
-  if (isExtensionEnv) {
+    if (isExtensionEnv) {
       const merged = await sendBg<MergeCardsResponse>({ kind: 'MERGE_CARDS', cards: parsed.value.cards });
       renderDeck(await sendBg<SavedCard[]>({ kind: 'LIST_CARDS' }));
       showStatus(
@@ -312,6 +501,7 @@ async function init(): Promise<void> {
       cefrLevel: CefrLevelSchema.parse(getEl<HTMLSelectElement>('cefr-level').value),
       revealMode: RevealModeSchema.parse(getEl<HTMLSelectElement>('reveal-mode').value),
       youtubeButtonEnabled: getEl<HTMLInputElement>('yt-btn-enabled').checked,
+      saveHistory: getEl<HTMLInputElement>('save-history-enabled').checked,
       maxItems: DEFAULT_SETTINGS.maxItems,
     });
 
@@ -320,10 +510,7 @@ async function init(): Promise<void> {
       return;
     }
 
-    populateLanguageSelect(getEl<HTMLSelectElement>('target-lang'));
-  populateLanguageSelect(getEl<HTMLSelectElement>('native-lang'));
-
-  if (isExtensionEnv) {
+    if (isExtensionEnv) {
       await sendBg({ kind: 'SAVE_SETTINGS', settings: candidate.data });
     }
     showStatus(statusEl, 'Settings saved locally.');
@@ -339,9 +526,11 @@ async function init(): Promise<void> {
     ]);
     fillSettingsForm(settings);
     renderDeck(cards);
+    await refreshHistory();
   } else {
     fillSettingsForm(DEFAULT_SETTINGS);
     renderDeck(PREVIEW_CARDS);
+    renderHistory(PREVIEW_HISTORY);
   }
 }
 

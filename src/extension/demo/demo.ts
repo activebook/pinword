@@ -46,6 +46,15 @@ function openModal(initialQuiz: boolean): void {
         }
         return true;
       },
+      onToggleStar: async (imageHash: string) => {
+        if (typeof chrome !== 'undefined' && chrome.runtime?.id) {
+          return (await chrome.runtime.sendMessage({
+            kind: 'TOGGLE_HISTORY_STAR',
+            imageHash,
+          })) as boolean | null;
+        }
+        return null;
+      },
       onClose: () => {},
     },
     initialQuiz,
@@ -58,8 +67,22 @@ document.getElementById('btn-pill')?.addEventListener('click', () => {
   overlay.showReadyPill(activePayload, () => openModal(false));
 });
 
-const mode = new URLSearchParams(window.location.search).get('mode');
-if (mode === 'open') {
+const params = new URLSearchParams(window.location.search);
+const historyHash = params.get('history');
+const mode = params.get('mode');
+
+if (historyHash && typeof chrome !== 'undefined' && chrome.runtime?.id) {
+  void (async () => {
+    const payload = (await chrome.runtime.sendMessage({
+      kind: 'GET_HISTORY_SCENE',
+      imageHash: historyHash,
+    })) as AnalyzeSuccessPayload | null;
+    if (payload) {
+      activePayload = payload;
+      openModal(false);
+    }
+  })();
+} else if (mode === 'open') {
   openModal(false);
 } else if (mode === 'quiz') {
   openModal(true);

@@ -15,6 +15,7 @@ import overlayStyles from './overlay.css?inline';
 export interface LightboxCallbacks {
   readonly onChangeLevel: (level: CefrLevel) => void;
   readonly onSaveCard: (annotation: SceneAnnotation, payload: AnalyzeSuccessPayload) => Promise<boolean>;
+  readonly onToggleStar?: (imageHash: string) => Promise<boolean | null>;
   readonly onClose: () => void;
 }
 
@@ -25,8 +26,11 @@ export interface ErrorPillCallbacks {
 }
 
 interface LightboxRefs {
+  readonly summaryBtn: HTMLButtonElement;
   readonly summaryTag: HTMLSpanElement;
   readonly summaryText: HTMLSpanElement;
+  readonly briefPopover: HTMLDivElement;
+  readonly starBtn: HTMLButtonElement | null;
   readonly quizBtn: HTMLButtonElement;
   readonly diagram: HTMLDivElement;
   readonly imageFrame: HTMLDivElement;
@@ -42,7 +46,7 @@ interface LightboxRefs {
   readonly dotMap: Map<string, HTMLButtonElement>;
   readonly calloutMap: Map<string, HTMLButtonElement>;
   readonly calloutTextMap: Map<string, HTMLSpanElement>;
-  readonly lineMap: Map<string, SVGPolylineElement>;
+  readonly lineGroupMap: Map<string, SVGGElement>;
   readonly trayCalloutMap: Map<string, HTMLButtonElement>;
   readonly trayTextMap: Map<string, HTMLSpanElement>;
   calloutData: SurroundingCallout[];
@@ -125,10 +129,11 @@ export class PinwordOverlay {
   private refs: LightboxRefs | null = null;
   private activeIndex = 0;
   private quizMode = false;
+  private briefOpen = false;
+  private starred = false;
   private revealedIds = new Set<string>();
   private savedIds = new Set<string>();
   private savingInFlight = false;
-  private showNativeSummary = false;
   private currentCallbacks: LightboxCallbacks | null = null;
 
   private ensureRoot(): HTMLDivElement {
@@ -360,9 +365,10 @@ export class PinwordOverlay {
     this.activePayload = payload;
     this.activeIndex = 0;
     this.quizMode = initialQuizMode;
+    this.briefOpen = false;
+    this.starred = Boolean(payload.starred);
     this.revealedIds.clear();
     this.savingInFlight = false;
-    this.showNativeSummary = false;
     this.currentCallbacks = callbacks;
 
     this.mountLightboxOnce();
@@ -375,7 +381,12 @@ export class PinwordOverlay {
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
-        this.dismiss();
+        if (this.briefOpen) {
+          this.briefOpen = false;
+          this.syncTopbarSummary();
+        } else {
+          this.dismiss();
+        }
       } else if (event.key === 'ArrowRight') {
         event.preventDefault();
         event.stopPropagation();
@@ -477,21 +488,92 @@ export class PinwordOverlay {
     const summaryBtn = document.createElement('button');
     summaryBtn.type = 'button';
     summaryBtn.className = 'sl-summary-btn';
-    summaryBtn.title = 'Click to toggle target / native scene summary';
+    summaryBtn.title = 'Click to view full bilingual scene brief';
     const summaryTag = document.createElement('span');
     summaryTag.className = 'sl-summary-tag';
+    summaryTag.textContent = 'Scene';
     const summaryText = document.createElement('span');
     summaryText.className = 'sl-summary-text';
-    summaryBtn.append(summaryTag, summaryText);
-    summaryBtn.addEventListener('click', () => {
-      this.showNativeSummary = !this.showNativeSummary;
+    const summaryCaret = document.createElement('span');
+    summaryCaret.className = 'sl-summary-caret';
+    summaryCaret.textContent = '▾';
+    summaryBtn.append(summaryTag, summaryText, summaryCaret);
+    summaryBtn.addEventListener('click', (event) => {
+      event.stopPropagation();
+      this.briefOpen = !this.briefOpen;
       this.syncTopbarSummary();
+    });
+
+    const briefPopover = document.createElement('div');
+    briefPopover.className = 'sl-brief-popover';
+    briefPopover.hidden = true;
+    briefPopover.addEventListener('click', (event) => event.stopPropagation());
+
+    const targetRow = document.createElement('div');
+    targetRow.className = 'sl-brief-row';
+    const targetCol = document.createElement('div');
+    targetCol.className = 'sl-brief-col';
+    const targetLabel = document.createElement('div');
+    targetLabel.className = 'sl-label';
+    targetLabel.textContent = payload.targetLang;
+    const targetText = document.createElement('p');
+    targetText.className = 'sl-brief-target';
+    targetText.textContent = payload.analysis.scene.summary_target_lang;
+    targetCol.append(targetLabel, targetText);
+    const briefListenBtn = document.createElement('button');
+    briefListenBtn.type = 'button';
+    briefListenBtn.className = 'sl-audio-btn';
+    briefListenBtn.textContent = 'Listen';
+    briefListenBtn.addEventListener('click', () => speakText(payload.analysis.scene.summary_target_lang));
+    targetRow.append(targetCol, briefListenBtn);
+
+    const nativeCol = document.createElement('div');
+    const nativeLabel = document.createElement('div');
+    nativeLabel.className = 'sl-label';
+    nativeLabel.textContent = payload.nativeLang;
+    const nativeText = document.createElement('p');
+    nativeText.className = 'sl-brief-native';
+    nativeText.textContent = payload.analysis.scene.summary_native_lang;
+    nativeCol.append(nativeLabel, nativeText);
+
+    const briefMeta = document.createElement('div');
+    briefMeta.className = 'sl-brief-meta';
+    const settingSpan = document.createElement('span');
+    settingSpan.textContent = `Setting: ${payload.analysis.scene.detected_setting.replaceAll('_', ' ')}`;
+    const sourceSpan = document.createElement('span');
+    sourceSpan.textContent = payload.sourceTitle || payload.sourceUrl;
+    briefMeta.append(settingSpan, sourceSpan);
+
+    briefPopover.append(targetRow, nativeCol, briefMeta);
+
+    modal.addEventListener('click', () => {
+      if (this.briefOpen) {
+        this.briefOpen = false;
+        this.syncTopbarSummary();
+      }
     });
 
     const quizBtn = document.createElement('button');
     quizBtn.type = 'button';
     quizBtn.className = 'sl-quiz-toggle';
     quizBtn.addEventListener('click', () => this.toggleQuizMode());
+
+    let starBtn: HTMLButtonElement | null = null;
+    if (payload.imageHash && callbacks.onToggleStar) {
+      const hash = payload.imageHash;
+      const toggleFn = callbacks.onToggleStar;
+      starBtn = document.createElement('button');
+      starBtn.type = 'button';
+      starBtn.className = 'sl-star-btn';
+      starBtn.title = 'Star to keep this scene from auto-eviction';
+      starBtn.addEventListener('click', async () => {
+        const next = await toggleFn(hash);
+        if (next !== null) {
+          this.starred = next;
+          this.syncTopbarSummary();
+        }
+      });
+    }
 
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
@@ -507,7 +589,10 @@ export class PinwordOverlay {
       cachedBadge.textContent = 'Cached';
       topbar.append(cachedBadge);
     }
-    topbar.append(quizBtn, closeBtn);
+    if (starBtn) {
+      topbar.append(starBtn);
+    }
+    topbar.append(quizBtn, closeBtn, briefPopover);
 
     // Body: Diagram Pane (Left) + Active Word Card (Right)
     const body = document.createElement('div');
@@ -612,8 +697,11 @@ export class PinwordOverlay {
     root.append(backdrop);
 
     this.refs = {
+      summaryBtn,
       summaryTag,
       summaryText,
+      briefPopover,
+      starBtn,
       quizBtn,
       diagram,
       imageFrame,
@@ -629,7 +717,7 @@ export class PinwordOverlay {
       dotMap: new Map(),
       calloutMap: new Map(),
       calloutTextMap: new Map(),
-      lineMap: new Map(),
+      lineGroupMap: new Map(),
       trayCalloutMap: new Map(),
       trayTextMap: new Map(),
       calloutData: [],
@@ -668,9 +756,9 @@ export class PinwordOverlay {
       stageWidth: stageW,
       stageHeight: stageH,
       imageRect,
-      calloutHeight: 38,
+      calloutHeight: 44,
       minRailWidth: 140,
-      maxRailWidth: 230,
+      maxRailWidth: 256,
       connectorGap: 26,
       gap: 10,
       padding: 14,
@@ -703,7 +791,7 @@ export class PinwordOverlay {
     refs.dotMap.clear();
     refs.calloutMap.clear();
     refs.calloutTextMap.clear();
-    refs.lineMap.clear();
+    refs.lineGroupMap.clear();
     refs.trayCalloutMap.clear();
     refs.trayTextMap.clear();
 
@@ -728,18 +816,28 @@ export class PinwordOverlay {
       refs.dotMap.set(ann.id, dot);
 
       if (!useTray) {
-        // Elbow SVG polyline connecting dot on image -> surrounding callout card
-        const polyline = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+        // Dual-stroke halo + crisp off-white core SVG polyline for universal background contrast
+        const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        group.setAttribute('class', 'sl-leader-group');
         const pts = item.elbowPoints.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
-        polyline.setAttribute('points', pts);
-        polyline.setAttribute('class', 'sl-leader-line');
-        refs.svgLayer.append(polyline);
-        refs.lineMap.set(ann.id, polyline);
+
+        const halo = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+        halo.setAttribute('points', pts);
+        halo.setAttribute('class', 'sl-leader-halo');
+
+        const core = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+        core.setAttribute('points', pts);
+        core.setAttribute('class', 'sl-leader-core');
+
+        group.append(halo, core);
+        refs.svgLayer.append(group);
+        refs.lineGroupMap.set(ann.id, group);
 
         // Surrounding word callout card in left or right rail
         const callout = document.createElement('button');
         callout.type = 'button';
         callout.className = 'sl-callout';
+        callout.title = ann.term;
         callout.style.left = `${item.calloutX}px`;
         callout.style.top = `${item.calloutY}px`;
         callout.style.width = `${item.calloutWidth}px`;
@@ -791,10 +889,14 @@ export class PinwordOverlay {
     const payload = this.activePayload;
     if (!refs || !payload) return;
 
-    refs.summaryTag.textContent = this.showNativeSummary ? 'Native' : 'Scene';
-    refs.summaryText.textContent = this.showNativeSummary
-      ? payload.analysis.scene.summary_native_lang
-      : payload.analysis.scene.summary_target_lang;
+    refs.summaryTag.textContent = 'Scene';
+    refs.summaryText.textContent = payload.analysis.scene.summary_target_lang;
+    refs.summaryBtn.classList.toggle('is-open', this.briefOpen);
+    refs.briefPopover.hidden = !this.briefOpen;
+    if (refs.starBtn) {
+      refs.starBtn.classList.toggle('is-starred', this.starred);
+      refs.starBtn.textContent = this.starred ? '★ Kept' : '☆ Keep';
+    }
     refs.quizBtn.classList.toggle('is-active', this.quizMode);
     refs.quizBtn.textContent = this.quizMode ? '? Quiz On' : 'Quiz Mode';
   }
@@ -833,10 +935,12 @@ export class PinwordOverlay {
         dot.classList.toggle('is-active', isActive);
       }
 
-      const line = refs.lineMap.get(ann.id);
-      if (line) {
-        line.classList.toggle('is-active', isActive);
-        line.classList.toggle('is-dim', !isActive);
+      const lineGroup = refs.lineGroupMap.get(ann.id);
+      if (lineGroup) {
+        lineGroup.classList.toggle('is-active', isActive);
+        if (isActive) {
+          refs.svgLayer.append(lineGroup);
+        }
       }
 
       const callout = refs.calloutMap.get(ann.id);

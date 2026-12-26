@@ -67,7 +67,7 @@ export function buildAnalysisPrompt(input: PromptInput): PromptPair {
     '{',
     '  "schema_version": "1.0",',
     '  "scene": {',
-    '    "summary_target_lang": "One concise sentence in target language describing the scene.",',
+    '    "summary_target_lang": "One vivid, concise sentence in target language (at most 18 words).",',
     '    "summary_native_lang": "Same concise sentence translated into learner native language.",',
     '    "detected_setting": "snake_case_setting"',
     '  },',
