@@ -68,7 +68,35 @@ export function findVisualTargetAtPoint(x: number, y: number): VisualTarget | nu
     }
   }
 
-  return null;
+  // Tier 2b: geometric hit-test for images/videos with pointer-events: none
+  let bestTarget: VisualTarget | null = null;
+  let bestArea = Number.POSITIVE_INFINITY;
+  for (const el of document.querySelectorAll('video, img')) {
+    const r = el.getBoundingClientRect();
+    if (r.width < 48 || r.height < 48) continue;
+    if (x < r.left || x > r.right || y < r.top || y > r.bottom) continue;
+
+    const style = window.getComputedStyle(el);
+    if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') {
+      continue;
+    }
+
+    const area = r.width * r.height;
+    if (area >= bestArea) continue;
+
+    if (el instanceof HTMLVideoElement && el.readyState >= 2) {
+      bestArea = area;
+      bestTarget = { kind: 'video', element: el, rect: toCropRect(el) };
+    } else if (el instanceof HTMLImageElement) {
+      const url = el.currentSrc || el.src;
+      if (url) {
+        bestArea = area;
+        bestTarget = { kind: 'image_url', url, rect: toCropRect(el) };
+      }
+    }
+  }
+
+  return bestTarget;
 }
 
 export function findPrimaryVideo(): HTMLVideoElement | null {

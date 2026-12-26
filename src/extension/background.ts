@@ -35,7 +35,7 @@ function setupContextMenus(): void {
     chrome.contextMenus.create({
       id: MENU_IMAGE,
       title: 'Pin vocabulary in this image',
-      contexts: ['image'],
+      contexts: ['image', 'link', 'frame'],
     });
     chrome.contextMenus.create({
       id: MENU_VIDEO,
@@ -45,12 +45,16 @@ function setupContextMenus(): void {
     chrome.contextMenus.create({
       id: MENU_REGION,
       title: 'Select area to learn vocabulary',
-      contexts: ['page', 'image', 'video'],
+      contexts: ['all'],
     });
   });
 }
 
 chrome.runtime.onInstalled.addListener(() => {
+  setupContextMenus();
+});
+
+chrome.runtime.onStartup.addListener(() => {
   setupContextMenus();
 });
 

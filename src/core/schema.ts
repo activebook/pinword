@@ -92,8 +92,10 @@ export type RevealMode = z.infer<typeof RevealModeSchema>;
 
 export const ExtensionSettingsSchema = z.object({
   provider: ProviderKindSchema.default('gemini'),
-  apiKey: z.string().default(''),
+  geminiApiKey: z.string().default(''),
+  geminiBaseUrl: z.string().min(1).default('https://generativelanguage.googleapis.com/v1beta'),
   geminiModel: z.string().min(1).default('gemini-2.5-flash'),
+  openaiApiKey: z.string().default(''),
   openaiBaseUrl: z.string().min(1).default('https://api.openai.com/v1'),
   openaiModel: z.string().min(1).default('gpt-4o-mini'),
   targetLang: z.string().min(1).default('English'),
@@ -106,6 +108,46 @@ export const ExtensionSettingsSchema = z.object({
 export type ExtensionSettings = z.infer<typeof ExtensionSettingsSchema>;
 
 export const DEFAULT_SETTINGS: ExtensionSettings = ExtensionSettingsSchema.parse({});
+
+export function getActiveApiKey(settings: ExtensionSettings): string {
+  switch (settings.provider) {
+    case 'gemini':
+      return settings.geminiApiKey;
+    case 'openai_compatible':
+      return settings.openaiApiKey;
+    default: {
+      const _exhaustive: never = settings.provider;
+      return _exhaustive;
+    }
+  }
+}
+
+export function parseSettingsWithMigration(raw: unknown): ExtensionSettings {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return DEFAULT_SETTINGS;
+  }
+
+  const migrated: Record<string, unknown> = { ...raw };
+  const legacyKey = typeof migrated.apiKey === 'string' ? migrated.apiKey : '';
+  if (legacyKey.trim().length > 0) {
+    const provider = migrated.provider === 'openai_compatible' ? 'openai_compatible' : 'gemini';
+    if (
+      provider === 'gemini' &&
+      (typeof migrated.geminiApiKey !== 'string' || migrated.geminiApiKey.trim().length === 0)
+    ) {
+      migrated.geminiApiKey = legacyKey;
+    } else if (
+      provider === 'openai_compatible' &&
+      (typeof migrated.openaiApiKey !== 'string' || migrated.openaiApiKey.trim().length === 0)
+    ) {
+      migrated.openaiApiKey = legacyKey;
+    }
+  }
+  delete migrated.apiKey;
+
+  const parsed = ExtensionSettingsSchema.safeParse(migrated);
+  return parsed.success ? parsed.data : DEFAULT_SETTINGS;
+}
 
 export type AppError =
   | { readonly kind: 'missing_key'; readonly message: string }

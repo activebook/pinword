@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   err,
+  getActiveApiKey,
   ok,
   CefrLevelSchema,
   SceneSummarySchema,
@@ -251,8 +252,10 @@ async function callGemini(
     subtitleContext: req.subtitleContext,
   });
 
+  const apiKey = settings.geminiApiKey.trim();
+  const base = settings.geminiBaseUrl.trim().replace(/\/+$/, '');
   const model = encodeURIComponent(settings.geminiModel.trim());
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+  const url = `${base}/models/${model}:generateContent`;
 
   let response: Response;
   try {
@@ -260,7 +263,7 @@ async function callGemini(
       method: 'POST',
       headers: {
         'content-type': 'application/json',
-        'x-goog-api-key': settings.apiKey.trim(),
+        'x-goog-api-key': apiKey,
       },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: prompt.systemPrompt }] },
@@ -287,11 +290,11 @@ async function callGemini(
     });
   } catch (error) {
     const rawMsg = error instanceof Error ? error.message : 'Network request failed';
-    return err({ kind: 'network', message: redactSecret(rawMsg, settings.apiKey) });
+    return err({ kind: 'network', message: redactSecret(rawMsg, apiKey) });
   }
 
   if (!response.ok) {
-    return err(classifyHttpError(response.status, settings.apiKey));
+    return err(classifyHttpError(response.status, apiKey));
   }
 
   let bodyJson: unknown;
@@ -329,6 +332,7 @@ async function callOpenAiCompatible(
     subtitleContext: req.subtitleContext,
   });
 
+  const apiKey = settings.openaiApiKey.trim();
   const base = settings.openaiBaseUrl.trim().replace(/\/+$/, '');
   const url = `${base}/chat/completions`;
   const dataUrl = `data:${req.mimeType};base64,${req.imageBase64}`;
@@ -339,7 +343,7 @@ async function callOpenAiCompatible(
       method: 'POST',
       headers: {
         'content-type': 'application/json',
-        authorization: `Bearer ${settings.apiKey.trim()}`,
+        authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
         model: settings.openaiModel.trim(),
@@ -359,11 +363,11 @@ async function callOpenAiCompatible(
     });
   } catch (error) {
     const rawMsg = error instanceof Error ? error.message : 'Network request failed';
-    return err({ kind: 'network', message: redactSecret(rawMsg, settings.apiKey) });
+    return err({ kind: 'network', message: redactSecret(rawMsg, apiKey) });
   }
 
   if (!response.ok) {
-    return err(classifyHttpError(response.status, settings.apiKey));
+    return err(classifyHttpError(response.status, apiKey));
   }
 
   let bodyJson: unknown;
@@ -390,7 +394,8 @@ export async function analyzeSceneWithVlm(
   settings: ExtensionSettings,
   fetchImpl: typeof fetch = fetch,
 ): Promise<Result<SceneAnalysis, AppError>> {
-  if (!settings.apiKey || settings.apiKey.trim().length === 0) {
+  const activeKey = getActiveApiKey(settings);
+  if (activeKey.trim().length === 0) {
     return err({
       kind: 'missing_key',
       message: 'Add your API key in Settings to scan live images.',

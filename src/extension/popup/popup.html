@@ -50,20 +50,32 @@
             </select>
           </div>
 
-          <div class="field">
-            <label for="api-key">API Key (stored locally in chrome.storage.local)</label>
-            <div class="input-row">
-              <input id="api-key" type="password" autocomplete="off" placeholder="Paste your provider API key" />
-              <button id="btn-toggle-key" class="btn-mini" type="button">Show</button>
+          <div id="gemini-fields" class="field-group">
+            <div class="field">
+              <label for="gemini-api-key">Gemini API Key (stored locally)</label>
+              <div class="input-row">
+                <input id="gemini-api-key" type="password" autocomplete="off" placeholder="Paste your Gemini API key" />
+                <button id="btn-toggle-gemini-key" class="btn-mini" type="button">Show</button>
+              </div>
+            </div>
+            <div class="field">
+              <label for="gemini-base">Gemini Base URL</label>
+              <input id="gemini-base" type="text" placeholder="https://generativelanguage.googleapis.com/v1beta" />
+            </div>
+            <div class="field">
+              <label for="gemini-model">Gemini Model</label>
+              <input id="gemini-model" type="text" placeholder="gemini-2.5-flash" />
             </div>
           </div>
 
-          <div id="gemini-fields" class="field">
-            <label for="gemini-model">Gemini Model</label>
-            <input id="gemini-model" type="text" placeholder="gemini-2.5-flash" />
-          </div>
-
           <div id="openai-fields" class="field-group" hidden>
+            <div class="field">
+              <label for="openai-api-key">OpenAI-Compatible API Key (stored locally)</label>
+              <div class="input-row">
+                <input id="openai-api-key" type="password" autocomplete="off" placeholder="Paste your API key" />
+                <button id="btn-toggle-openai-key" class="btn-mini" type="button">Show</button>
+              </div>
+            </div>
             <div class="field">
               <label for="openai-base">Base URL</label>
               <input id="openai-base" type="text" placeholder="https://api.openai.com/v1" />

@@ -4,6 +4,7 @@ import {
   ExtensionSettingsSchema,
   SavedCardSchema,
   SceneAnalysisSchema,
+  parseSettingsWithMigration,
   type ExtensionSettings,
   type SavedCard,
   type SceneAnalysis,
@@ -31,8 +32,7 @@ export async function loadSettings(): Promise<ExtensionSettings> {
   if (!candidate) {
     return DEFAULT_SETTINGS;
   }
-  const parsed = ExtensionSettingsSchema.safeParse(candidate);
-  return parsed.success ? parsed.data : DEFAULT_SETTINGS;
+  return parseSettingsWithMigration(candidate);
 }
 
 export async function saveSettings(settings: ExtensionSettings): Promise<ExtensionSettings> {

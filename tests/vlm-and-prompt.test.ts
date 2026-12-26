@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { buildAnalysisPrompt } from '../src/core/prompt';
-import { DEFAULT_SETTINGS, type ExtensionSettings } from '../src/core/schema';
+import {
+  DEFAULT_SETTINGS,
+  parseSettingsWithMigration,
+  type ExtensionSettings,
+} from '../src/core/schema';
 import { analyzeSceneWithVlm, extractJsonObject } from '../src/core/vlm';
 
 const SAMPLE_REQ = {
@@ -94,27 +98,42 @@ describe('extractJsonObject', () => {
 
 describe('VLM adapters & error handling (AC-4)', () => {
   const secretKey = 'super-secret-api-key-12345';
+  const otherKey = 'other-provider-key-99999';
 
-  it('returns missing_key immediately when API key is blank', async () => {
-    const res = await analyzeSceneWithVlm(SAMPLE_REQ, { ...DEFAULT_SETTINGS, apiKey: '   ' });
+  it('returns missing_key immediately when active provider key is blank', async () => {
+    const res = await analyzeSceneWithVlm(SAMPLE_REQ, {
+      ...DEFAULT_SETTINGS,
+      provider: 'gemini',
+      geminiApiKey: '   ',
+      openaiApiKey: otherKey,
+    });
     expect(res.kind).toBe('err');
     if (res.kind === 'err') {
       expect(res.error.kind).toBe('missing_key');
     }
   });
 
-  it('parses Gemini 0-1000 response and normalizes coordinates to [0, 1]', async () => {
+  it('parses Gemini 0-1000 response, uses custom geminiBaseUrl, and sends only geminiApiKey', async () => {
     const settings: ExtensionSettings = {
       ...DEFAULT_SETTINGS,
       provider: 'gemini',
-      apiKey: secretKey,
+      geminiApiKey: secretKey,
+      geminiBaseUrl: 'https://proxy.example.com/v1beta/',
+      geminiModel: 'gemini-flash-lite-latest',
+      openaiApiKey: otherKey,
     };
-    const res = await analyzeSceneWithVlm(SAMPLE_REQ, settings, async () =>
-      jsonResponse({
+    let capturedUrl = '';
+    let capturedHeader: string | null = null;
+    const res = await analyzeSceneWithVlm(SAMPLE_REQ, settings, async (url, init) => {
+      capturedUrl = String(url);
+      capturedHeader = new Headers(init?.headers).get('x-goog-api-key');
+      return jsonResponse({
         candidates: [{ content: { parts: [{ text: VALID_GEMINI_BODY }] } }],
-      }),
-    );
+      });
+    });
 
+    expect(capturedUrl).toBe('https://proxy.example.com/v1beta/models/gemini-flash-lite-latest:generateContent');
+    expect(capturedHeader).toBe(secretKey);
     expect(res.kind).toBe('ok');
     if (res.kind === 'ok') {
       expect(res.value.annotations[0]?.box).toEqual({
@@ -126,18 +145,26 @@ describe('VLM adapters & error handling (AC-4)', () => {
     }
   });
 
-  it('parses OpenAI-compatible response including fenced JSON', async () => {
+  it('parses OpenAI-compatible response including fenced JSON and sends only openaiApiKey', async () => {
     const settings: ExtensionSettings = {
       ...DEFAULT_SETTINGS,
       provider: 'openai_compatible',
-      apiKey: secretKey,
+      geminiApiKey: otherKey,
+      openaiApiKey: secretKey,
+      openaiBaseUrl: 'https://openrouter.ai/api/v1/',
     };
-    const res = await analyzeSceneWithVlm(SAMPLE_REQ, settings, async () =>
-      jsonResponse({
+    let capturedUrl = '';
+    let capturedAuth: string | null = null;
+    const res = await analyzeSceneWithVlm(SAMPLE_REQ, settings, async (url, init) => {
+      capturedUrl = String(url);
+      capturedAuth = new Headers(init?.headers).get('authorization');
+      return jsonResponse({
         choices: [{ message: { content: `\`\`\`json\n${VALID_OPENAI_BODY}\n\`\`\`` } }],
-      }),
-    );
+      });
+    });
 
+    expect(capturedUrl).toBe('https://openrouter.ai/api/v1/chat/completions');
+    expect(capturedAuth).toBe(`Bearer ${secretKey}`);
     expect(res.kind).toBe('ok');
     if (res.kind === 'ok') {
       expect(res.value.annotations[0]?.term).toBe('cast-iron skillet');
@@ -148,7 +175,7 @@ describe('VLM adapters & error handling (AC-4)', () => {
     const settings: ExtensionSettings = {
       ...DEFAULT_SETTINGS,
       provider: 'gemini',
-      apiKey: secretKey,
+      geminiApiKey: secretKey,
     };
 
     const r401 = await analyzeSceneWithVlm(SAMPLE_REQ, settings, async () => jsonResponse({}, 401));
@@ -168,5 +195,24 @@ describe('VLM adapters & error handling (AC-4)', () => {
     });
     expect(rNet.kind === 'err' && rNet.error.kind === 'network').toBe(true);
     if (rNet.kind === 'err') expect(rNet.error.message).not.toContain(secretKey);
+  });
+});
+
+describe('parseSettingsWithMigration', () => {
+  it('migrates legacy apiKey to active provider without overwriting existing dedicated keys', () => {
+    const gem = parseSettingsWithMigration({ provider: 'gemini', apiKey: 'legacy-gem' });
+    expect(gem.geminiApiKey).toBe('legacy-gem');
+    expect(gem.openaiApiKey).toBe('');
+
+    const oai = parseSettingsWithMigration({ provider: 'openai_compatible', apiKey: 'legacy-oai' });
+    expect(oai.openaiApiKey).toBe('legacy-oai');
+    expect(oai.geminiApiKey).toBe('');
+
+    const keepExisting = parseSettingsWithMigration({
+      provider: 'gemini',
+      apiKey: 'legacy-gem',
+      geminiApiKey: 'new-gem',
+    });
+    expect(keepExisting.geminiApiKey).toBe('new-gem');
   });
 });

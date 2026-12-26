@@ -158,8 +158,10 @@ function applyProviderVisibility(): void {
 
 function fillSettingsForm(settings: ExtensionSettings): void {
   getEl<HTMLSelectElement>('provider').value = settings.provider;
-  getEl<HTMLInputElement>('api-key').value = settings.apiKey;
+  getEl<HTMLInputElement>('gemini-api-key').value = settings.geminiApiKey;
+  getEl<HTMLInputElement>('gemini-base').value = settings.geminiBaseUrl;
   getEl<HTMLInputElement>('gemini-model').value = settings.geminiModel;
+  getEl<HTMLInputElement>('openai-api-key').value = settings.openaiApiKey;
   getEl<HTMLInputElement>('openai-base').value = settings.openaiBaseUrl;
   getEl<HTMLInputElement>('openai-model').value = settings.openaiModel;
   getEl<HTMLInputElement>('target-lang').value = settings.targetLang;
@@ -231,12 +233,16 @@ async function init(): Promise<void> {
   getEl('btn-region').addEventListener('click', () => void triggerRegionInActiveTab());
   getEl('provider').addEventListener('change', applyProviderVisibility);
 
-  getEl('btn-toggle-key').addEventListener('click', () => {
-    const input = getEl<HTMLInputElement>('api-key');
-    const hidden = input.type === 'password';
-    input.type = hidden ? 'text' : 'password';
-    getEl('btn-toggle-key').textContent = hidden ? 'Hide' : 'Show';
-  });
+  const bindKeyToggle = (inputId: string, btnId: string) => {
+    getEl(btnId).addEventListener('click', () => {
+      const input = getEl<HTMLInputElement>(inputId);
+      const hidden = input.type === 'password';
+      input.type = hidden ? 'text' : 'password';
+      getEl(btnId).textContent = hidden ? 'Hide' : 'Show';
+    });
+  };
+  bindKeyToggle('gemini-api-key', 'btn-toggle-gemini-key');
+  bindKeyToggle('openai-api-key', 'btn-toggle-openai-key');
 
   getEl('btn-export-json').addEventListener('click', () => {
     const json = serializeExportArchive(cachedCards);
@@ -277,8 +283,10 @@ async function init(): Promise<void> {
     const statusEl = getEl('settings-status');
     const candidate = ExtensionSettingsSchema.safeParse({
       provider: ProviderKindSchema.parse(getEl<HTMLSelectElement>('provider').value),
-      apiKey: getEl<HTMLInputElement>('api-key').value.trim(),
+      geminiApiKey: getEl<HTMLInputElement>('gemini-api-key').value.trim(),
+      geminiBaseUrl: getEl<HTMLInputElement>('gemini-base').value.trim() || DEFAULT_SETTINGS.geminiBaseUrl,
       geminiModel: getEl<HTMLInputElement>('gemini-model').value.trim() || DEFAULT_SETTINGS.geminiModel,
+      openaiApiKey: getEl<HTMLInputElement>('openai-api-key').value.trim(),
       openaiBaseUrl: getEl<HTMLInputElement>('openai-base').value.trim() || DEFAULT_SETTINGS.openaiBaseUrl,
       openaiModel: getEl<HTMLInputElement>('openai-model').value.trim() || DEFAULT_SETTINGS.openaiModel,
       targetLang: getEl<HTMLInputElement>('target-lang').value.trim() || DEFAULT_SETTINGS.targetLang,
