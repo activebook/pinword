@@ -26,21 +26,22 @@ Idle
 - Non-blocking, compact pill (`max-width: 340px`, `border-radius: 14px`) showing captured thumbnail (`44×32px`), concise status text, and action/cancel controls.
 - Never uses `alert()` or steals focus while processing.
 
-### 2. Two-Zone Editorial Lightbox (centered modal, Shadow DOM)
-- **Mount-once, patch-in-place:** The modal, backdrop, image, and fade animation mount once per open. Pin hover/click, arrow keys, Quiz toggle, summary toggle, and Save mutate classes and text in-place so the screen never flashes.
-- **Top bar:** CEFR level switcher (`A1`–`C2`), fixed 1-line scene summary pill (click to open floating **Bilingual Scene Brief popover** showing full Target + Native descriptions and `Listen` audio without shifting layout), optional `Keep` star toggle, `Quiz` toggle (`Q`), close button (`Esc` / `×`).
-- **Left Diagram Pane:** Centered unobstructed image with numbered target dots (`1`..`N`) and active bounding-box outline only—**zero word pills over the image**. Surrounding word callout cards sit cleanly in balanced left/right rails (up to `256 px` wide, 2-line wrap to avoid clipping) connected by non-crossing **dual-stroke** SVG elbow leader lines (dark casing halo + off-white core when inactive, amber when active, D-004), falling back to a horizontal chip tray below the image on narrow viewports.
-- **Right Active Word Card (`340px`):** Term, IPA, `Listen` (`window.speechSynthesis`), native translation, CEFR + category badges, contextual example sentence with highlighted target term, optional YouTube timestamp link, `Save to Deck` toggle, and `Prev / Next` controls.
+### 2. Frameless Floating Canvas (Shadow DOM, D-005)
+- **Mount-once, patch-in-place:** Backdrop, image, SVG leader lines, dots, and rail cards mount once per open. Hover/click, arrow keys, Quiz toggle, Keep toggle, inline brief toggle, and Save mutate classes and text in-place with zero flash.
+- **Translucent backdrop:** Soft frosted veil (`rgba(15, 23, 42, 0.46)`, `5 px` blur) keeping the underlying article subtly visible; clicking empty backdrop space closes the canvas.
+- **Slim floating top bar (`min(840px, 92vw)`):** `[CEFR ▾]` · 1-line scene summary button (`▾`) · optional `[Keep]` star · `[Quiz]` · `[×]`. Clicking the summary reveals a **flat inline translation strip** directly beneath the bar (target + native sentence + `Listen`), never a floating popup. No `Cached`, `Setting:`, or source-title chrome.
+- **Center diagram:** Unobstructed rounded photo with numbered dots (`1`..`N`) and active bounding-box highlight; dark-glass word callouts (up to `256 px` wide, 2-line wrap) float in balanced left/right rails connected by non-crossing **dual-stroke** SVG leader lines (dark casing halo + off-white core when inactive, amber when active, D-004). Narrow viewports use a chip tray below the photo.
+- **Compact Bottom Word Dock (`min(840px, 92vw)`):** Replaces the tall right sidebar. Displays bold word, IPA, `Listen` (`window.speechSynthesis`), native translation, CEFR/pos badge, highlighted example sentence (plus optional YouTube timestamp), `Save`/`Saved` button, and `← 1/N →` stepper.
 
-### 3. Keyboard Controls (Lightbox Open)
+### 3. Keyboard Controls (Canvas Open)
 - `ArrowLeft` / `ArrowRight`: cycle active pin
 - `Space`: pronounce active term via Web Speech API
 - `Q`: toggle Quiz Mode
-- `Esc`: close lightbox and resume paused video if applicable
+- `Esc`: close canvas and resume paused video if applicable
 
 ### 4. Toolbar Popup (420 px)
-- Quick actions: **Try Sample Scene** (opens lightbox on active tab, or `demo.html?mode=open` on restricted tabs) and **Select Area**.
-- **History tab:** locally cached scenes with thumbnails, domain/pin count/relative time, `Keep` star protection, delete / `Clear unstarred`, live storage usage, and one-click reopen into the full Lightbox (`demo.html?history=<hash>` fallback on restricted tabs).
+- Single-row header: `Pinword` brand + **`Select Area`**. The bundled sample café scene is seeded once into `History` as a normal, deletable starter item.
+- **History tab:** locally cached scenes with thumbnails, domain/pin count/relative time, `Keep` star protection, delete / `Clear unstarred`, live storage usage, and one-click reopen (`demo.html?history=<hash>` fallback on restricted tabs).
 - **Deck tab:** saved cards with cropped thumbnails, audio, delete, Export JSON, Import JSON (idempotent merge summary), Export Anki TSV.
 - **Settings tab:** Provider (`Gemini` / `OpenAI-Compatible`), per-provider API keys/base URLs/models, fixed 10-language target/native dropdowns, default CEFR level, reveal behavior, YouTube button toggle, and local history privacy toggle.
 

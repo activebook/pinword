@@ -1,5 +1,6 @@
 import { mergeSavedCards } from '../core/export';
 import { selectHistoryEvictionIds, upsertSceneHistoryMeta } from '../core/history';
+import { CAFE_SCENE_SVG, SAMPLE_SCENE_ANALYSIS } from '../core/sampleScene';
 import {
   DEFAULT_SETTINGS,
   ExtensionSettingsSchema,
@@ -21,6 +22,8 @@ import type {
 } from './messages';
 
 const SETTINGS_STORAGE_KEY = 'pinwordSettingsV1';
+const SAMPLE_SEEDED_KEY = 'pinwordSampleSeededV1';
+const SAMPLE_HISTORY_HASH = 'sample-cafe-v1';
 const DB_NAME = 'PinwordDB';
 const DB_VERSION = 2;
 const STORE_ANALYSES = 'analyses';
@@ -219,6 +222,50 @@ export async function saveSceneToHistory(input: {
     return meta.starred;
   } finally {
     db.close();
+  }
+}
+
+export async function ensureDefaultSampleInHistory(): Promise<void> {
+  if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+    const flag = await chrome.storage.local.get(SAMPLE_SEEDED_KEY);
+    if (flag[SAMPLE_SEEDED_KEY]) {
+      return;
+    }
+  }
+
+  const db = await openDb();
+  try {
+    const tx = db.transaction(STORE_HISTORY, 'readwrite');
+    const store = tx.objectStore(STORE_HISTORY);
+    const existingCount: number = await reqToPromise(store.count());
+    if (existingCount === 0) {
+      const nowIso = new Date().toISOString();
+      const svgBlob = new Blob([CAFE_SCENE_SVG], { type: 'image/svg+xml;charset=utf-8' });
+      const meta = upsertSceneHistoryMeta(null, {
+        imageHash: SAMPLE_HISTORY_HASH,
+        analysis: SAMPLE_SCENE_ANALYSIS,
+        cefrLevel: 'B1',
+        targetLang: 'English',
+        nativeLang: 'Simplified Chinese',
+        sourceUrl: 'pinword://sample-cafe',
+        sourceTitle: 'Sample · Specialty Café Counter',
+        nowIso,
+      });
+      const record: StoredHistoryRecord = {
+        imageHash: SAMPLE_HISTORY_HASH,
+        meta,
+        imageBlob: svgBlob,
+        thumbnailBlob: svgBlob,
+        updatedAt: meta.updatedAt,
+      };
+      await reqToPromise(store.put(record));
+    }
+  } finally {
+    db.close();
+  }
+
+  if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+    await chrome.storage.local.set({ [SAMPLE_SEEDED_KEY]: true });
   }
 }
 

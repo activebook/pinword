@@ -260,7 +260,7 @@ function renderDeck(cards: SavedCard[]): void {
   if (cards.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'deck-empty';
-    empty.textContent = 'No saved cards yet. Click "Try Sample Scene" or right-click any image to save words.';
+    empty.textContent = 'No saved cards yet. Open a scene from History or right-click any image to save words.';
     list.append(empty);
     return;
   }
@@ -362,26 +362,6 @@ function fillSettingsForm(settings: ExtensionSettings): void {
   applyProviderVisibility();
 }
 
-async function openSampleInActiveTab(): Promise<void> {
-  if (!isExtensionEnv) {
-    window.open('./demo.html?mode=open', '_blank');
-    return;
-  }
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  const url = tab?.url ?? '';
-  if (tab?.id && /^https?:\/\//.test(url)) {
-    try {
-      await chrome.tabs.sendMessage(tab.id, { kind: 'SHOW_SAMPLE_SCENE' });
-      window.close();
-      return;
-    } catch {
-      // Content script not injected yet on this tab; fall back to demo.html
-    }
-  }
-  await chrome.tabs.create({ url: chrome.runtime.getURL('demo.html?mode=open') });
-  window.close();
-}
-
 async function triggerRegionInActiveTab(): Promise<void> {
   if (!isExtensionEnv) {
     showStatus(getEl('history-status'), 'Load as unpacked Chrome extension to select regions on web tabs.', true);
@@ -426,7 +406,6 @@ async function init(): Promise<void> {
   tabDeck.addEventListener('click', () => selectTab('deck'));
   tabSettings.addEventListener('click', () => selectTab('settings'));
 
-  getEl('btn-sample').addEventListener('click', () => void openSampleInActiveTab());
   getEl('btn-region').addEventListener('click', () => void triggerRegionInActiveTab());
   getEl('provider').addEventListener('change', applyProviderVisibility);
 

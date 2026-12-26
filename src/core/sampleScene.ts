@@ -1,6 +1,6 @@
 import { SceneAnalysisSchema, type SceneAnalysis } from './schema';
 
-const CAFE_SCENE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" width="960" height="600">
+export const CAFE_SCENE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" width="960" height="600">
   <defs>
     <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#334155"/>

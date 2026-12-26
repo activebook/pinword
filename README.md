@@ -6,10 +6,10 @@
 
 - **Right-click image or video capture:** Works on standard `<img>` elements, overlaid news photos, CSS backgrounds, HTML5 `<video>`, and YouTube (control-bar pin button, hotkey, or double right-click).
 - **Area selection tool:** Drag a rectangle around any region on screen with `Alt+Shift+L` or the context menu.
-- **Flow-preserving overlay:** Non-blocking corner status pill with attention-aware reveal into a centered two-zone Lightbox—never squishes the page into a side panel.
+- **Frameless floating overlay:** Non-blocking corner status pill with attention-aware reveal over a softly dimmed webpage—clean dots on the photo, surrounding word pills, flat inline translation strip, and a compact bottom word dock.
 - **Interactive learning:** Collision-free vocabulary pins, hover bounding boxes, `speechSynthesis` pronunciation, Quiz Mode (`?` masks), CEFR level switcher, and contextual example sentences.
 - **Local-first & BYOK:** Bring your own Gemini or OpenAI-compatible API key. Settings and saved flashcards stay locally in your browser with idempotent JSON backup/restore and Anki TSV export.
-- **Zero-key preview:** Includes a built-in illustrated café sample scene accessible from the popup before adding any API key.
+- **Zero-key starter scene:** Seeds a built-in illustrated café scene into **History** on first run so you can explore immediately (and delete it anytime).
 
 ## Build & Install (Unpacked)
 
@@ -24,7 +24,7 @@
 
 ## Quick Usage
 
-- Click the **Pinword** toolbar icon → **Try Sample Scene** to explore the interactive Lightbox immediately.
+- Click the **Pinword** toolbar icon → **History** → click the starter café scene to explore immediately.
 - Open **Settings** in the popup to paste a Gemini or OpenAI-compatible API key and pick your target language, native language, and CEFR level (`A1`–`C2`).
 - Right-click any image → **Pin vocabulary in this image**.
 - On any HTML5 video (or double right-click on YouTube) → **Pin vocabulary in this video frame**, click the pin icon in the YouTube control bar, or press `Alt+Shift+V`.

@@ -25,11 +25,9 @@ export interface ErrorPillCallbacks {
   readonly onDismiss: () => void;
 }
 
-interface LightboxRefs {
+interface CanvasRefs {
   readonly summaryBtn: HTMLButtonElement;
-  readonly summaryTag: HTMLSpanElement;
-  readonly summaryText: HTMLSpanElement;
-  readonly briefPopover: HTMLDivElement;
+  readonly inlineBrief: HTMLDivElement;
   readonly starBtn: HTMLButtonElement | null;
   readonly quizBtn: HTMLButtonElement;
   readonly diagram: HTMLDivElement;
@@ -40,9 +38,9 @@ interface LightboxRefs {
   readonly dotsLayer: HTMLDivElement;
   readonly railsLayer: HTMLDivElement;
   readonly tray: HTMLDivElement;
-  readonly inspectorTop: HTMLDivElement;
+  readonly dockMain: HTMLDivElement;
   readonly saveBtn: HTMLButtonElement;
-  readonly navCount: HTMLSpanElement;
+  readonly stepCount: HTMLSpanElement;
   readonly dotMap: Map<string, HTMLButtonElement>;
   readonly calloutMap: Map<string, HTMLButtonElement>;
   readonly calloutTextMap: Map<string, HTMLSpanElement>;
@@ -80,8 +78,11 @@ function computeCenteredImageRect(
   layoutModeHint: 'rails' | 'tray',
 ): PixelRect {
   const aspect = naturalWidth > 0 && naturalHeight > 0 ? naturalWidth / naturalHeight : 4 / 3;
-  const maxW = layoutModeHint === 'rails' ? Math.max(180, Math.min(stageWidth * 0.52, stageWidth - 360)) : Math.max(180, stageWidth - 36);
-  const maxH = Math.max(160, stageHeight - 40);
+  const maxW =
+    layoutModeHint === 'rails'
+      ? Math.max(200, Math.min(stageWidth * 0.52, stageWidth - 360))
+      : Math.max(200, stageWidth - 28);
+  const maxH = Math.max(160, stageHeight - 16);
 
   let width = maxW;
   let height = width / aspect;
@@ -90,7 +91,6 @@ function computeCenteredImageRect(
     width = height * aspect;
   }
 
-  // Gently prevent tiny square icons from floating miniscule on large monitors
   const left = Math.round((stageWidth - width) / 2);
   const top = Math.round((stageHeight - height) / 2);
   return { left, top, width: Math.round(width), height: Math.round(height) };
@@ -126,7 +126,7 @@ export class PinwordOverlay {
   private keyHandler: ((event: KeyboardEvent) => void) | null = null;
 
   private activePayload: AnalyzeSuccessPayload | null = null;
-  private refs: LightboxRefs | null = null;
+  private refs: CanvasRefs | null = null;
   private activeIndex = 0;
   private quizMode = false;
   private briefOpen = false;
@@ -371,7 +371,7 @@ export class PinwordOverlay {
     this.savingInFlight = false;
     this.currentCallbacks = callbacks;
 
-    this.mountLightboxOnce();
+    this.mountCanvasOnce();
 
     this.keyHandler = (event: KeyboardEvent) => {
       if (!this.activePayload) return;
@@ -381,12 +381,7 @@ export class PinwordOverlay {
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
-        if (this.briefOpen) {
-          this.briefOpen = false;
-          this.syncTopbarSummary();
-        } else {
-          this.dismiss();
-        }
+        this.dismiss();
       } else if (event.key === 'ArrowRight') {
         event.preventDefault();
         event.stopPropagation();
@@ -415,8 +410,7 @@ export class PinwordOverlay {
 
   private selectPin(index: number, revealIfQuiz: boolean = false): void {
     if (!this.activePayload) return;
-    const annotations = this.activePayload.analysis.annotations;
-    const next = annotations[index];
+    const next = this.activePayload.analysis.annotations[index];
     if (!next) return;
 
     const changed = index !== this.activeIndex;
@@ -437,7 +431,7 @@ export class PinwordOverlay {
     this.syncAllState();
   }
 
-  private mountLightboxOnce(): void {
+  private mountCanvasOnce(): void {
     const payload = this.activePayload;
     const callbacks = this.currentCallbacks;
     if (!payload || !callbacks) return;
@@ -446,27 +440,21 @@ export class PinwordOverlay {
     root.replaceChildren();
 
     const backdrop = document.createElement('div');
-    backdrop.className = 'sl-modal-backdrop';
+    backdrop.className = 'sl-backdrop';
+    backdrop.setAttribute('role', 'dialog');
+    backdrop.setAttribute('aria-label', 'Pinword vocabulary canvas');
     backdrop.addEventListener('click', (event) => {
       if (event.target === backdrop) {
         this.dismiss();
       }
     });
 
-    const modal = document.createElement('div');
-    modal.className = 'sl-modal';
-    modal.setAttribute('role', 'dialog');
-    modal.setAttribute('aria-label', 'Pinword vocabulary lightbox');
+    // 1. Slim Floating Top Bar + Flat Inline Translate Strip (Concept B hybrid)
+    const topbarShell = document.createElement('div');
+    topbarShell.className = 'sl-topbar-shell';
 
-    // Top bar
-    const topbar = document.createElement('div');
-    topbar.className = 'sl-topbar';
-
-    const brand = document.createElement('div');
-    brand.className = 'sl-brand';
-    const brandDot = document.createElement('span');
-    brandDot.className = 'sl-brand-dot';
-    brand.append(brandDot, document.createTextNode('Pinword'));
+    const topbarRow = document.createElement('div');
+    topbarRow.className = 'sl-topbar-row';
 
     const levelSelect = document.createElement('select');
     levelSelect.className = 'sl-select';
@@ -488,75 +476,18 @@ export class PinwordOverlay {
     const summaryBtn = document.createElement('button');
     summaryBtn.type = 'button';
     summaryBtn.className = 'sl-summary-btn';
-    summaryBtn.title = 'Click to view full bilingual scene brief';
-    const summaryTag = document.createElement('span');
-    summaryTag.className = 'sl-summary-tag';
-    summaryTag.textContent = 'Scene';
+    summaryBtn.title = 'Click to show/hide scene translation';
     const summaryText = document.createElement('span');
     summaryText.className = 'sl-summary-text';
+    summaryText.textContent = payload.analysis.scene.summary_target_lang;
     const summaryCaret = document.createElement('span');
     summaryCaret.className = 'sl-summary-caret';
     summaryCaret.textContent = '▾';
-    summaryBtn.append(summaryTag, summaryText, summaryCaret);
-    summaryBtn.addEventListener('click', (event) => {
-      event.stopPropagation();
+    summaryBtn.append(summaryText, summaryCaret);
+    summaryBtn.addEventListener('click', () => {
       this.briefOpen = !this.briefOpen;
-      this.syncTopbarSummary();
+      this.syncTopbar();
     });
-
-    const briefPopover = document.createElement('div');
-    briefPopover.className = 'sl-brief-popover';
-    briefPopover.hidden = true;
-    briefPopover.addEventListener('click', (event) => event.stopPropagation());
-
-    const targetRow = document.createElement('div');
-    targetRow.className = 'sl-brief-row';
-    const targetCol = document.createElement('div');
-    targetCol.className = 'sl-brief-col';
-    const targetLabel = document.createElement('div');
-    targetLabel.className = 'sl-label';
-    targetLabel.textContent = payload.targetLang;
-    const targetText = document.createElement('p');
-    targetText.className = 'sl-brief-target';
-    targetText.textContent = payload.analysis.scene.summary_target_lang;
-    targetCol.append(targetLabel, targetText);
-    const briefListenBtn = document.createElement('button');
-    briefListenBtn.type = 'button';
-    briefListenBtn.className = 'sl-audio-btn';
-    briefListenBtn.textContent = 'Listen';
-    briefListenBtn.addEventListener('click', () => speakText(payload.analysis.scene.summary_target_lang));
-    targetRow.append(targetCol, briefListenBtn);
-
-    const nativeCol = document.createElement('div');
-    const nativeLabel = document.createElement('div');
-    nativeLabel.className = 'sl-label';
-    nativeLabel.textContent = payload.nativeLang;
-    const nativeText = document.createElement('p');
-    nativeText.className = 'sl-brief-native';
-    nativeText.textContent = payload.analysis.scene.summary_native_lang;
-    nativeCol.append(nativeLabel, nativeText);
-
-    const briefMeta = document.createElement('div');
-    briefMeta.className = 'sl-brief-meta';
-    const settingSpan = document.createElement('span');
-    settingSpan.textContent = `Setting: ${payload.analysis.scene.detected_setting.replaceAll('_', ' ')}`;
-    const sourceSpan = document.createElement('span');
-    sourceSpan.textContent = payload.sourceTitle || payload.sourceUrl;
-    briefMeta.append(settingSpan, sourceSpan);
-
-    briefPopover.append(targetRow, nativeCol, briefMeta);
-
-    modal.addEventListener('click', () => {
-      if (this.briefOpen) {
-        this.briefOpen = false;
-        this.syncTopbarSummary();
-      }
-    });
-
-    const quizBtn = document.createElement('button');
-    quizBtn.type = 'button';
-    quizBtn.className = 'sl-quiz-toggle';
-    quizBtn.addEventListener('click', () => this.toggleQuizMode());
 
     let starBtn: HTMLButtonElement | null = null;
     if (payload.imageHash && callbacks.onToggleStar) {
@@ -564,16 +495,21 @@ export class PinwordOverlay {
       const toggleFn = callbacks.onToggleStar;
       starBtn = document.createElement('button');
       starBtn.type = 'button';
-      starBtn.className = 'sl-star-btn';
-      starBtn.title = 'Star to keep this scene from auto-eviction';
+      starBtn.className = 'sl-topbar-btn';
+      starBtn.title = 'Keep this scene in history';
       starBtn.addEventListener('click', async () => {
         const next = await toggleFn(hash);
         if (next !== null) {
           this.starred = next;
-          this.syncTopbarSummary();
+          this.syncTopbar();
         }
       });
     }
+
+    const quizBtn = document.createElement('button');
+    quizBtn.type = 'button';
+    quizBtn.className = 'sl-topbar-btn';
+    quizBtn.addEventListener('click', () => this.toggleQuizMode());
 
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
@@ -582,24 +518,37 @@ export class PinwordOverlay {
     closeBtn.textContent = '×';
     closeBtn.addEventListener('click', () => this.dismiss());
 
-    topbar.append(brand, levelSelect, summaryBtn);
-    if (payload.fromCache) {
-      const cachedBadge = document.createElement('span');
-      cachedBadge.className = 'sl-badge-cache';
-      cachedBadge.textContent = 'Cached';
-      topbar.append(cachedBadge);
-    }
-    if (starBtn) {
-      topbar.append(starBtn);
-    }
-    topbar.append(quizBtn, closeBtn, briefPopover);
+    topbarRow.append(levelSelect, summaryBtn);
+    if (starBtn) topbarRow.append(starBtn);
+    topbarRow.append(quizBtn, closeBtn);
 
-    // Body: Diagram Pane (Left) + Active Word Card (Right)
-    const body = document.createElement('div');
-    body.className = 'sl-body';
+    // Flat inline translation strip (no popup, no overlap)
+    const inlineBrief = document.createElement('div');
+    inlineBrief.className = 'sl-inline-brief';
+    inlineBrief.hidden = true;
 
-    const diagramPane = document.createElement('div');
-    diagramPane.className = 'sl-diagram-pane';
+    const inlineTextWrap = document.createElement('div');
+    inlineTextWrap.className = 'sl-inline-brief-text';
+    const inlineTarget = document.createElement('p');
+    inlineTarget.className = 'sl-inline-target';
+    inlineTarget.textContent = payload.analysis.scene.summary_target_lang;
+    const inlineNative = document.createElement('p');
+    inlineNative.className = 'sl-inline-native';
+    inlineNative.textContent = payload.analysis.scene.summary_native_lang;
+    inlineTextWrap.append(inlineTarget, inlineNative);
+
+    const briefListenBtn = document.createElement('button');
+    briefListenBtn.type = 'button';
+    briefListenBtn.className = 'sl-audio-btn';
+    briefListenBtn.textContent = 'Listen';
+    briefListenBtn.addEventListener('click', () => speakText(payload.analysis.scene.summary_target_lang));
+
+    inlineBrief.append(inlineTextWrap, briefListenBtn);
+    topbarShell.append(topbarRow, inlineBrief);
+
+    // 2. Floating Center Diagram (Photo + Dots + Dual-Stroke Leaders + Rails)
+    const diagramWrap = document.createElement('div');
+    diagramWrap.className = 'sl-diagram-wrap';
 
     const diagram = document.createElement('div');
     diagram.className = 'sl-diagram';
@@ -631,17 +580,17 @@ export class PinwordOverlay {
     const tray = document.createElement('div');
     tray.className = 'sl-tray';
 
-    diagramPane.append(diagram, tray);
+    diagramWrap.append(diagram, tray);
 
-    // Right Active Word Card
-    const inspector = document.createElement('aside');
-    inspector.className = 'sl-inspector';
+    // 3. Compact Floating Bottom Word Dock
+    const wordDock = document.createElement('div');
+    wordDock.className = 'sl-word-dock';
 
-    const inspectorTop = document.createElement('div');
-    inspectorTop.className = 'sl-card-top';
+    const dockMain = document.createElement('div');
+    dockMain.className = 'sl-dock-main';
 
-    const footer = document.createElement('div');
-    footer.className = 'sl-card-footer';
+    const dockActions = document.createElement('div');
+    dockActions.className = 'sl-dock-actions';
 
     const saveBtn = document.createElement('button');
     saveBtn.type = 'button';
@@ -657,50 +606,47 @@ export class PinwordOverlay {
       if (ok) {
         this.savedIds.add(active.id);
       } else {
-        saveBtn.textContent = 'Save failed · Retry';
+        saveBtn.textContent = 'Retry';
       }
       this.syncAllState();
     });
 
-    const navRow = document.createElement('div');
-    navRow.className = 'sl-nav-row';
+    const stepper = document.createElement('div');
+    stepper.className = 'sl-stepper';
+
     const prevBtn = document.createElement('button');
     prevBtn.type = 'button';
-    prevBtn.className = 'sl-nav-btn';
-    prevBtn.textContent = '← Prev';
+    prevBtn.className = 'sl-step-btn';
+    prevBtn.setAttribute('aria-label', 'Previous pin');
+    prevBtn.textContent = '←';
     prevBtn.addEventListener('click', () => {
       const total = payload.analysis.annotations.length;
       this.selectPin((this.activeIndex - 1 + total) % total);
     });
-    const navCount = document.createElement('span');
-    navCount.className = 'sl-nav-count';
+
+    const stepCount = document.createElement('span');
+    stepCount.className = 'sl-step-count';
+
     const nextBtn = document.createElement('button');
     nextBtn.type = 'button';
-    nextBtn.className = 'sl-nav-btn';
-    nextBtn.textContent = 'Next →';
+    nextBtn.className = 'sl-step-btn';
+    nextBtn.setAttribute('aria-label', 'Next pin');
+    nextBtn.textContent = '→';
     nextBtn.addEventListener('click', () => {
       const total = payload.analysis.annotations.length;
       this.selectPin((this.activeIndex + 1) % total);
     });
-    navRow.append(prevBtn, navCount, nextBtn);
 
-    const kbdHint = document.createElement('div');
-    kbdHint.className = 'sl-kbd-hint';
-    kbdHint.textContent = 'Hover or click dots · ←/→ · Space listen · Q quiz · Esc';
+    stepper.append(prevBtn, stepCount, nextBtn);
+    dockActions.append(saveBtn, stepper);
+    wordDock.append(dockMain, dockActions);
 
-    footer.append(saveBtn, navRow, kbdHint);
-    inspector.append(inspectorTop, footer);
-
-    body.append(diagramPane, inspector);
-    modal.append(topbar, body);
-    backdrop.append(modal);
+    backdrop.append(topbarShell, diagramWrap, wordDock);
     root.append(backdrop);
 
     this.refs = {
       summaryBtn,
-      summaryTag,
-      summaryText,
-      briefPopover,
+      inlineBrief,
       starBtn,
       quizBtn,
       diagram,
@@ -711,9 +657,9 @@ export class PinwordOverlay {
       dotsLayer,
       railsLayer,
       tray,
-      inspectorTop,
+      dockMain,
       saveBtn,
-      navCount,
+      stepCount,
       dotMap: new Map(),
       calloutMap: new Map(),
       calloutTextMap: new Map(),
@@ -732,8 +678,8 @@ export class PinwordOverlay {
     this.resizeObserver = new ResizeObserver(() => runLayout());
     this.resizeObserver.observe(diagram);
 
-    this.syncTopbarSummary();
-    this.syncInspector();
+    this.syncTopbar();
+    this.syncWordDock();
   }
 
   private layoutDiagramGeometry(): void {
@@ -749,19 +695,18 @@ export class PinwordOverlay {
     const natH = refs.stageImg.naturalHeight || 600;
     const annotations = payload.analysis.annotations;
 
-    // First try side-rail mode with generous gutters for callout cards
     const canTryRails = stageW >= 620;
     let imageRect = computeCenteredImageRect(stageW, stageH, natW, natH, canTryRails ? 'rails' : 'tray');
     let result = solveSurroundingCallouts(annotations, {
       stageWidth: stageW,
       stageHeight: stageH,
       imageRect,
-      calloutHeight: 44,
+      calloutHeight: 42,
       minRailWidth: 140,
       maxRailWidth: 256,
       connectorGap: 26,
       gap: 10,
-      padding: 14,
+      padding: 12,
     });
 
     if (result.layoutMode === 'tray' && canTryRails) {
@@ -776,13 +721,11 @@ export class PinwordOverlay {
 
     refs.calloutData = result.callouts;
 
-    // Position the image frame inside diagram stage
     refs.imageFrame.style.left = `${imageRect.left}px`;
     refs.imageFrame.style.top = `${imageRect.top}px`;
     refs.imageFrame.style.width = `${imageRect.width}px`;
     refs.imageFrame.style.height = `${imageRect.height}px`;
 
-    // Rebuild geometry elements only on mount/resize (NEVER on pin click!)
     refs.svgLayer.setAttribute('viewBox', `0 0 ${stageW} ${stageH}`);
     refs.svgLayer.replaceChildren();
     refs.dotsLayer.replaceChildren();
@@ -802,7 +745,6 @@ export class PinwordOverlay {
       const ann = annotations.find((a) => a.id === item.annotationId);
       if (!ann) return;
 
-      // Clean numbered dot ON the image (zero text over the photo)
       const dot = document.createElement('button');
       dot.type = 'button';
       dot.className = 'sl-pin-dot';
@@ -816,7 +758,6 @@ export class PinwordOverlay {
       refs.dotMap.set(ann.id, dot);
 
       if (!useTray) {
-        // Dual-stroke halo + crisp off-white core SVG polyline for universal background contrast
         const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
         group.setAttribute('class', 'sl-leader-group');
         const pts = item.elbowPoints.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
@@ -833,7 +774,6 @@ export class PinwordOverlay {
         refs.svgLayer.append(group);
         refs.lineGroupMap.set(ann.id, group);
 
-        // Surrounding word callout card in left or right rail
         const callout = document.createElement('button');
         callout.type = 'button';
         callout.className = 'sl-callout';
@@ -852,7 +792,6 @@ export class PinwordOverlay {
 
         const savedDot = document.createElement('span');
         savedDot.className = 'sl-callout-saved';
-        savedDot.title = 'Saved to Deck';
 
         callout.append(num, text, savedDot);
         callout.addEventListener('pointerenter', () => this.selectPin(listIdx, false));
@@ -861,7 +800,6 @@ export class PinwordOverlay {
         refs.calloutMap.set(ann.id, callout);
         refs.calloutTextMap.set(ann.id, text);
       } else {
-        // Narrow viewport: chip tray cleanly below image
         const chip = document.createElement('button');
         chip.type = 'button';
         chip.className = 'sl-callout';
@@ -884,27 +822,24 @@ export class PinwordOverlay {
     this.syncAllState();
   }
 
-  private syncTopbarSummary(): void {
+  private syncTopbar(): void {
     const refs = this.refs;
-    const payload = this.activePayload;
-    if (!refs || !payload) return;
+    if (!refs) return;
 
-    refs.summaryTag.textContent = 'Scene';
-    refs.summaryText.textContent = payload.analysis.scene.summary_target_lang;
     refs.summaryBtn.classList.toggle('is-open', this.briefOpen);
-    refs.briefPopover.hidden = !this.briefOpen;
+    refs.inlineBrief.hidden = !this.briefOpen;
     if (refs.starBtn) {
-      refs.starBtn.classList.toggle('is-starred', this.starred);
+      refs.starBtn.classList.toggle('is-active', this.starred);
       refs.starBtn.textContent = this.starred ? '★ Kept' : '☆ Keep';
     }
     refs.quizBtn.classList.toggle('is-active', this.quizMode);
-    refs.quizBtn.textContent = this.quizMode ? '? Quiz On' : 'Quiz Mode';
+    refs.quizBtn.textContent = this.quizMode ? '? Quiz' : 'Quiz';
   }
 
   private syncAllState(): void {
-    this.syncTopbarSummary();
+    this.syncTopbar();
     this.syncPinsVisualState();
-    this.syncInspector();
+    this.syncWordDock();
   }
 
   private syncPinsVisualState(): void {
@@ -931,16 +866,12 @@ export class PinwordOverlay {
       const isSaved = this.savedIds.has(ann.id);
 
       const dot = refs.dotMap.get(ann.id);
-      if (dot) {
-        dot.classList.toggle('is-active', isActive);
-      }
+      if (dot) dot.classList.toggle('is-active', isActive);
 
       const lineGroup = refs.lineGroupMap.get(ann.id);
       if (lineGroup) {
         lineGroup.classList.toggle('is-active', isActive);
-        if (isActive) {
-          refs.svgLayer.append(lineGroup);
-        }
+        if (isActive) refs.svgLayer.append(lineGroup);
       }
 
       const callout = refs.calloutMap.get(ann.id);
@@ -963,7 +894,7 @@ export class PinwordOverlay {
     }
   }
 
-  private syncInspector(): void {
+  private syncWordDock(): void {
     const refs = this.refs;
     const payload = this.activePayload;
     if (!refs || !payload) return;
@@ -972,77 +903,63 @@ export class PinwordOverlay {
     const active = annotations[this.activeIndex];
     if (!active) return;
 
-    refs.inspectorTop.replaceChildren();
-
-    const metaRow = document.createElement('div');
-    metaRow.className = 'sl-meta-row';
-    const cefrChip = document.createElement('span');
-    cefrChip.className = 'sl-chip sl-chip-cefr';
-    cefrChip.textContent = active.cefr_level;
-    const catChip = document.createElement('span');
-    catChip.className = 'sl-chip sl-chip-cat';
-    catChip.textContent = `${active.part_of_speech} · ${active.category.replace('_', ' ')}`;
-    metaRow.append(cefrChip, catChip);
-    refs.inspectorTop.append(metaRow);
+    refs.dockMain.replaceChildren();
 
     const activeHidden = this.quizMode && !this.revealedIds.has(active.id);
     if (activeHidden) {
-      const maskCard = document.createElement('div');
-      maskCard.className = 'sl-quiz-mask-card';
-      const promptMsg = document.createElement('div');
-      promptMsg.textContent = `Guess pin #${this.activeIndex + 1} in ${payload.targetLang}.`;
-      const hintLine = document.createElement('div');
-      hintLine.style.color = '#cbd5e1';
-      hintLine.style.fontSize = '12.5px';
-      hintLine.textContent = `Hint: ${active.native_translation}`;
+      const inline = document.createElement('div');
+      inline.className = 'sl-quiz-inline';
+      const promptMsg = document.createElement('span');
+      promptMsg.textContent = `Guess #${this.activeIndex + 1} in ${payload.targetLang}`;
+      const hint = document.createElement('span');
+      hint.className = 'sl-quiz-hint';
+      hint.textContent = `Hint: ${active.native_translation}`;
       const revealBtn = document.createElement('button');
       revealBtn.type = 'button';
       revealBtn.className = 'sl-btn-xs is-amber';
-      revealBtn.textContent = 'Reveal answer';
+      revealBtn.textContent = 'Reveal';
       revealBtn.addEventListener('click', () => {
         this.revealedIds.add(active.id);
         this.syncAllState();
       });
-      maskCard.append(promptMsg, hintLine, revealBtn);
-      refs.inspectorTop.append(maskCard);
+      inline.append(promptMsg, hint, revealBtn);
+      refs.dockMain.append(inline);
     } else {
-      const heading = document.createElement('h2');
-      heading.className = 'sl-word-heading';
-      heading.textContent = active.term;
+      const topRow = document.createElement('div');
+      topRow.className = 'sl-dock-top';
 
-      const ipaRow = document.createElement('div');
-      ipaRow.className = 'sl-ipa-row';
+      const word = document.createElement('h2');
+      word.className = 'sl-dock-word';
+      word.textContent = active.term;
+      topRow.append(word);
+
       if (active.pronunciation_ipa) {
         const ipa = document.createElement('span');
         ipa.className = 'sl-ipa';
         ipa.textContent = active.pronunciation_ipa;
-        ipaRow.append(ipa);
+        topRow.append(ipa);
       }
+
       const audioBtn = document.createElement('button');
       audioBtn.type = 'button';
       audioBtn.className = 'sl-audio-btn';
       audioBtn.textContent = 'Listen';
       audioBtn.addEventListener('click', () => speakText(active.term));
-      ipaRow.append(audioBtn);
+      topRow.append(audioBtn);
 
-      const transBox = document.createElement('div');
-      transBox.className = 'sl-translation-box';
-      const transLabel = document.createElement('div');
-      transLabel.className = 'sl-label';
-      transLabel.textContent = payload.nativeLang;
-      const transVal = document.createElement('div');
-      transVal.className = 'sl-translation';
-      transVal.textContent = active.native_translation;
-      transBox.append(transLabel, transVal);
+      const trans = document.createElement('span');
+      trans.className = 'sl-dock-trans';
+      trans.textContent = active.native_translation;
+      topRow.append(trans);
 
-      const exLabel = document.createElement('div');
-      exLabel.className = 'sl-label';
-      exLabel.textContent = 'In this scene';
-      const exText = document.createElement('p');
-      exText.className = 'sl-example';
-      appendHighlightedExample(exText, active.example_sentence, active.term, active.lemma);
+      const meta = document.createElement('span');
+      meta.className = 'sl-dock-meta';
+      meta.textContent = `${active.cefr_level} · ${active.part_of_speech}`;
+      topRow.append(meta);
 
-      refs.inspectorTop.append(heading, ipaRow, transBox, exLabel, exText);
+      const example = document.createElement('p');
+      example.className = 'sl-dock-example';
+      appendHighlightedExample(example, active.example_sentence, active.term, active.lemma);
 
       if (payload.videoTimestampSec !== undefined && payload.sourceUrl.startsWith('http')) {
         const tsLink = document.createElement('a');
@@ -1054,16 +971,18 @@ export class PinwordOverlay {
         tsLink.href = url.toString();
         tsLink.target = '_blank';
         tsLink.rel = 'noopener noreferrer';
-        tsLink.textContent = `Jump to frame at ${formatTimestamp(payload.videoTimestampSec)}`;
-        refs.inspectorTop.append(tsLink);
+        tsLink.textContent = `@ ${formatTimestamp(payload.videoTimestampSec)}`;
+        example.append(tsLink);
       }
+
+      refs.dockMain.append(topRow, example);
     }
 
     const isSaved = this.savedIds.has(active.id);
     refs.saveBtn.className = isSaved ? 'sl-save-btn is-saved' : 'sl-save-btn';
     if (!this.savingInFlight) {
-      refs.saveBtn.textContent = isSaved ? 'Saved to Deck' : 'Save to Deck';
+      refs.saveBtn.textContent = isSaved ? 'Saved' : 'Save';
     }
-    refs.navCount.textContent = `${this.activeIndex + 1} / ${annotations.length}`;
+    refs.stepCount.textContent = `${this.activeIndex + 1}/${annotations.length}`;
   }
 }

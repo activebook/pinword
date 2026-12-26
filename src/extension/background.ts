@@ -19,6 +19,7 @@ import {
   clearUnstarredHistory,
   deleteHistoryScene,
   deleteSavedCard,
+  ensureDefaultSampleInHistory,
   getCachedAnalysis,
   getHistoryScene,
   getHistoryStats,
@@ -59,6 +60,7 @@ function setupContextMenus(): void {
 
 chrome.runtime.onInstalled.addListener(() => {
   setupContextMenus();
+  void ensureDefaultSampleInHistory();
 });
 
 chrome.runtime.onStartup.addListener(() => {
@@ -234,6 +236,7 @@ async function handleMessage(
       return ok(true);
 
     case 'LIST_HISTORY':
+      await ensureDefaultSampleInHistory();
       return listHistorySummaries();
 
     case 'GET_HISTORY_SCENE':
@@ -250,6 +253,7 @@ async function handleMessage(
       return clearUnstarredHistory();
 
     case 'GET_HISTORY_STATS':
+      await ensureDefaultSampleInHistory();
       return getHistoryStats();
 
     case 'ANALYZE_DATA_URL': {
