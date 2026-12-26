@@ -18,6 +18,9 @@
   --status-ok-bg: rgba(34, 197, 94, 0.14);
   --status-ok-border: rgba(74, 222, 128, 0.35);
   --status-ok-text: #bbf7d0;
+  --save-tip-bg: #14532d;
+  --save-tip-border: rgba(74, 222, 128, 0.55);
+  --save-tip-text: #dcfce7;
   --status-err-bg: rgba(239, 68, 68, 0.14);
   --status-err-border: rgba(248, 113, 113, 0.45);
   --status-err-text: #fecaca;
@@ -45,6 +48,9 @@ html[data-theme="light"] {
   --status-ok-bg: rgba(22, 163, 74, 0.12);
   --status-ok-border: rgba(22, 163, 74, 0.35);
   --status-ok-text: #166534;
+  --save-tip-bg: #dcfce7;
+  --save-tip-border: rgba(22, 163, 74, 0.45);
+  --save-tip-text: #14532d;
   --status-err-bg: rgba(220, 38, 38, 0.10);
   --status-err-border: rgba(220, 38, 38, 0.35);
   --status-err-text: #991b1b;
@@ -371,6 +377,36 @@ main {
 }
 
 .status-line.is-error {
+  background: var(--status-err-bg);
+  border-color: var(--status-err-border);
+  color: var(--status-err-text);
+}
+
+.save-tip {
+  position: fixed;
+  right: 16px;
+  bottom: 12px;
+  z-index: 20;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  background: var(--save-tip-bg);
+  border: 1px solid var(--save-tip-border);
+  color: var(--save-tip-text);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.24);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 150ms ease, transform 150ms ease;
+}
+
+.save-tip.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.save-tip.is-error {
   background: var(--status-err-bg);
   border-color: var(--status-err-border);
   color: var(--status-err-text);

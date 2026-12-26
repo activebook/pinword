@@ -173,15 +173,15 @@
             <span>Save scan history locally (up to 100 scenes)</span>
           </label>
 
-          <button class="btn btn-primary" type="submit">Save Settings</button>
-          <div id="settings-status" class="status-line" hidden></div>
           <p id="shortcuts-hint" class="privacy-note"></p>
           <p class="privacy-note">
-            Stored locally. Images are sent directly to your configured provider.
+            Changes save automatically locally. Images are sent directly to your configured provider.
           </p>
         </form>
       </section>
     </main>
+
+    <div id="settings-save-tip" class="save-tip" role="status" aria-live="polite"></div>
 
     <script type="module" src="./popup.ts"></script>
   </body>

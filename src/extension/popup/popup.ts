@@ -642,23 +642,114 @@ async function init(): Promise<void> {
   getEl('kbd-region').textContent = shortcuts.selectArea;
   getEl('shortcuts-hint').textContent = `Shortcuts: Select area ${shortcuts.selectArea} · Video frame ${shortcuts.videoFrame}`;
 
+  const saveTipEl = getEl('settings-save-tip');
+  let saveTipTimer: number | null = null;
+  let saveDebounceTimer: number | null = null;
+  let settingsDirty = false;
+
+  const showSaveTip = (text: string, isError: boolean = false): void => {
+    saveTipEl.textContent = text;
+    saveTipEl.classList.toggle('is-error', isError);
+    saveTipEl.classList.add('is-visible');
+    if (saveTipTimer !== null) window.clearTimeout(saveTipTimer);
+    saveTipTimer = window.setTimeout(() => {
+      saveTipEl.classList.remove('is-visible');
+      saveTipTimer = null;
+    }, 1600);
+  };
+
+  const readSettingsFromForm = (): ExtensionSettings | null => {
+    const candidate = ExtensionSettingsSchema.safeParse({
+      provider: ProviderKindSchema.parse(getEl<HTMLSelectElement>('provider').value),
+      geminiApiKey: getEl<HTMLInputElement>('gemini-api-key').value.trim(),
+      geminiBaseUrl: getEl<HTMLInputElement>('gemini-base').value.trim() || DEFAULT_SETTINGS.geminiBaseUrl,
+      geminiModel: getEl<HTMLInputElement>('gemini-model').value.trim() || DEFAULT_SETTINGS.geminiModel,
+      openaiApiKey: getEl<HTMLInputElement>('openai-api-key').value.trim(),
+      openaiBaseUrl: getEl<HTMLInputElement>('openai-base').value.trim() || DEFAULT_SETTINGS.openaiBaseUrl,
+      openaiModel: getEl<HTMLInputElement>('openai-model').value.trim() || DEFAULT_SETTINGS.openaiModel,
+      targetLang: SupportedLanguageSchema.parse(getEl<HTMLSelectElement>('target-lang').value),
+      nativeLang: SupportedLanguageSchema.parse(getEl<HTMLSelectElement>('native-lang').value),
+      cefrLevel: CefrLevelSchema.parse(getEl<HTMLSelectElement>('cefr-level').value),
+      revealMode: RevealModeSchema.parse(getEl<HTMLSelectElement>('reveal-mode').value),
+      youtubeButtonEnabled: getEl<HTMLInputElement>('yt-btn-enabled').checked,
+      saveHistory: getEl<HTMLInputElement>('save-history-enabled').checked,
+      theme: ThemeModeSchema.parse(getEl<HTMLSelectElement>('theme-mode').value),
+      maxItems: cachedSettings.maxItems,
+    });
+    return candidate.success ? candidate.data : null;
+  };
+
+  const persistSettingsNow = async (showTip: boolean = true): Promise<void> => {
+    if (saveDebounceTimer !== null) {
+      window.clearTimeout(saveDebounceTimer);
+      saveDebounceTimer = null;
+    }
+    settingsDirty = false;
+    const next = readSettingsFromForm();
+    if (!next) {
+      if (showTip) showSaveTip('Check fields', true);
+      return;
+    }
+    cachedSettings = next;
+    applyTheme(next.theme);
+    if (isExtensionEnv) {
+      await sendBg({ kind: 'SAVE_SETTINGS', settings: next });
+    }
+    if (showTip) showSaveTip('✓ Saved');
+  };
+
+  const scheduleSettingsSave = (): void => {
+    settingsDirty = true;
+    if (saveDebounceTimer !== null) window.clearTimeout(saveDebounceTimer);
+    saveDebounceTimer = window.setTimeout(() => {
+      saveDebounceTimer = null;
+      void persistSettingsNow(true);
+    }, 200);
+  };
+
+  const flushPendingSettingsSave = (): void => {
+    if (settingsDirty || saveDebounceTimer !== null) {
+      void persistSettingsNow(true);
+    }
+  };
+
   getEl('btn-region').addEventListener('click', () => void triggerRegionInActiveTab());
   getEl('btn-theme-toggle').addEventListener('click', async () => {
     const nextTheme: ThemeMode = resolveTheme(cachedSettings.theme) === 'dark' ? 'light' : 'dark';
-    cachedSettings = { ...cachedSettings, theme: nextTheme };
     getEl<HTMLSelectElement>('theme-mode').value = nextTheme;
-    applyTheme(nextTheme);
-    if (isExtensionEnv) {
-      await sendBg({ kind: 'SAVE_SETTINGS', settings: cachedSettings });
-    }
+    await persistSettingsNow(panelSettings.classList.contains('is-active'));
+  });
+  getEl('provider').addEventListener('change', () => {
+    applyProviderVisibility();
+    void persistSettingsNow(true);
   });
   getEl('theme-mode').addEventListener('change', () => {
-    const parsed = ThemeModeSchema.safeParse(getEl<HTMLSelectElement>('theme-mode').value);
-    if (parsed.success) {
-      applyTheme(parsed.data);
-    }
+    void persistSettingsNow(true);
   });
-  getEl('provider').addEventListener('change', applyProviderVisibility);
+  for (const id of [
+    'target-lang',
+    'native-lang',
+    'cefr-level',
+    'reveal-mode',
+    'yt-btn-enabled',
+    'save-history-enabled',
+  ]) {
+    getEl(id).addEventListener('change', () => void persistSettingsNow(true));
+  }
+  for (const id of [
+    'gemini-api-key',
+    'gemini-base',
+    'gemini-model',
+    'openai-api-key',
+    'openai-base',
+    'openai-model',
+  ]) {
+    const input = getEl<HTMLInputElement>(id);
+    input.addEventListener('input', scheduleSettingsSave);
+    input.addEventListener('change', flushPendingSettingsSave);
+    input.addEventListener('blur', flushPendingSettingsSave);
+  }
+  window.addEventListener('pagehide', flushPendingSettingsSave);
 
   // History multi-select Clear mode
   getEl('btn-clear-mode').addEventListener('click', () => {
@@ -789,38 +880,9 @@ async function init(): Promise<void> {
     }
   });
 
-  getEl<HTMLFormElement>('settings-form').addEventListener('submit', async (event) => {
+  getEl<HTMLFormElement>('settings-form').addEventListener('submit', (event) => {
     event.preventDefault();
-    const statusEl = getEl('settings-status');
-    const candidate = ExtensionSettingsSchema.safeParse({
-      provider: ProviderKindSchema.parse(getEl<HTMLSelectElement>('provider').value),
-      geminiApiKey: getEl<HTMLInputElement>('gemini-api-key').value.trim(),
-      geminiBaseUrl: getEl<HTMLInputElement>('gemini-base').value.trim() || DEFAULT_SETTINGS.geminiBaseUrl,
-      geminiModel: getEl<HTMLInputElement>('gemini-model').value.trim() || DEFAULT_SETTINGS.geminiModel,
-      openaiApiKey: getEl<HTMLInputElement>('openai-api-key').value.trim(),
-      openaiBaseUrl: getEl<HTMLInputElement>('openai-base').value.trim() || DEFAULT_SETTINGS.openaiBaseUrl,
-      openaiModel: getEl<HTMLInputElement>('openai-model').value.trim() || DEFAULT_SETTINGS.openaiModel,
-      targetLang: SupportedLanguageSchema.parse(getEl<HTMLSelectElement>('target-lang').value),
-      nativeLang: SupportedLanguageSchema.parse(getEl<HTMLSelectElement>('native-lang').value),
-      cefrLevel: CefrLevelSchema.parse(getEl<HTMLSelectElement>('cefr-level').value),
-      revealMode: RevealModeSchema.parse(getEl<HTMLSelectElement>('reveal-mode').value),
-      youtubeButtonEnabled: getEl<HTMLInputElement>('yt-btn-enabled').checked,
-      saveHistory: getEl<HTMLInputElement>('save-history-enabled').checked,
-      theme: ThemeModeSchema.parse(getEl<HTMLSelectElement>('theme-mode').value),
-      maxItems: DEFAULT_SETTINGS.maxItems,
-    });
-
-    if (!candidate.success) {
-      showStatus(statusEl, 'Please check all fields before saving.', true);
-      return;
-    }
-
-    cachedSettings = candidate.data;
-    applyTheme(candidate.data.theme);
-    if (isExtensionEnv) {
-      await sendBg({ kind: 'SAVE_SETTINGS', settings: candidate.data });
-    }
-    showStatus(statusEl, 'Settings saved locally.');
+    void persistSettingsNow(true);
   });
 
   populateLanguageSelect(getEl<HTMLSelectElement>('target-lang'));

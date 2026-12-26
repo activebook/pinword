@@ -40,7 +40,7 @@ function setupContextMenus(): void {
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({
       id: MENU_PIN,
-      title: 'Pin vocabulary',
+      title: 'Pin vocabulary from this image',
       contexts: ['all'],
     });
   });

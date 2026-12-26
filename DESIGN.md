@@ -43,7 +43,7 @@ Idle
 - Single-row header: `Pinword` brand + Sun/Moon theme toggle + **`Select Area` (`⌥⇧L` / `Alt+Shift+L`)**. The bundled sample café scene is seeded once into `History` as the oldest (bottom) item so users can open or delete it anytime—no separate demo page.
 - **History tab:** locally cached scenes sorted newest-first (sample oldest) with thumbnails, domain/pin count/relative time, per-row trash icon with inline `✓`/`×` confirm, **`Clear`** multi-select mode (`Select all` + `Delete (N)`), live storage usage, and one-click reopen (`viewer.html?history=<hash>` fallback on restricted tabs).
 - **Words tab:** saved words with cropped thumbnails, horizontal speaker & trash icon buttons with inline `✓`/`×` confirm, **`Clear`** multi-select mode (identical to History), Export JSON, Import JSON (idempotent merge summary), and Export Anki TSV.
-- **Settings tab:** Provider (`Google Gemini` / `OpenAI-Compatible`), per-provider API keys/base URLs/models, fixed 10-language target/native dropdowns, default CEFR level, reveal behavior, `Appearance` (`Dark` / `Light` / `System`), YouTube button toggle, local history privacy toggle, and quiet shortcuts hint.
+- **Settings tab:** Provider (`Google Gemini` / `OpenAI-Compatible`), per-provider API keys/base URLs/models, fixed 10-language target/native dropdowns, default CEFR level, reveal behavior, `Appearance` (`Dark` / `Light` / `System`), YouTube button toggle, local history privacy toggle, quiet shortcuts hint, and instant auto-save with a floating green `✓ Saved` tip.
 
 ## Visual Tokens
 
