@@ -510,10 +510,16 @@ export class PinwordOverlay {
 
     topbarRow.append(levelSelect, summaryBtn, quizBtn, closeBtn);
 
-    // Flat inline translation strip (no popup, no overlap)
+    // Flat inline translation strip with smooth 0fr -> 1fr upward reveal (zero photo shift)
     const inlineBrief = document.createElement('div');
-    inlineBrief.className = 'sl-inline-brief';
-    inlineBrief.hidden = true;
+    inlineBrief.className = 'sl-inline-brief-clip';
+    inlineBrief.setAttribute('aria-hidden', 'true');
+
+    const inlineInner = document.createElement('div');
+    inlineInner.className = 'sl-inline-brief-inner';
+
+    const inlineBody = document.createElement('div');
+    inlineBody.className = 'sl-inline-brief';
 
     const inlineTextWrap = document.createElement('div');
     inlineTextWrap.className = 'sl-inline-brief-text';
@@ -533,7 +539,9 @@ export class PinwordOverlay {
     briefListenBtn.append(createSpeakerIcon(14));
     briefListenBtn.addEventListener('click', () => speakText(payload.analysis.scene.summary_target_lang));
 
-    inlineBrief.append(inlineTextWrap, briefListenBtn);
+    inlineBody.append(inlineTextWrap, briefListenBtn);
+    inlineInner.append(inlineBody);
+    inlineBrief.append(inlineInner);
     topbarShell.append(topbarRow, inlineBrief);
 
     // 2. Floating Center Diagram (Photo + Dots + Dual-Stroke Leaders + Rails)
@@ -768,7 +776,6 @@ export class PinwordOverlay {
         const callout = document.createElement('button');
         callout.type = 'button';
         callout.className = 'sl-callout';
-        callout.title = ann.term;
         callout.style.left = `${item.calloutX}px`;
         callout.style.top = `${item.calloutY}px`;
         callout.style.width = `${item.calloutWidth}px`;
@@ -790,6 +797,12 @@ export class PinwordOverlay {
         refs.railsLayer.append(callout);
         refs.calloutMap.set(ann.id, callout);
         refs.calloutTextMap.set(ann.id, text);
+        // Set tooltip only when clamped text actually overflows
+        requestAnimationFrame(() => {
+          if (text.scrollHeight > text.clientHeight + 1) {
+            callout.title = ann.term;
+          }
+        });
       } else {
         const chip = document.createElement('button');
         chip.type = 'button';
@@ -818,7 +831,8 @@ export class PinwordOverlay {
     if (!refs) return;
 
     refs.summaryBtn.classList.toggle('is-open', this.briefOpen);
-    refs.inlineBrief.hidden = !this.briefOpen;
+    refs.inlineBrief.classList.toggle('is-open', this.briefOpen);
+    refs.inlineBrief.setAttribute('aria-hidden', String(!this.briefOpen));
     refs.quizBtn.classList.toggle('is-active', this.quizMode);
     refs.quizBtn.setAttribute('aria-pressed', String(this.quizMode));
   }
@@ -912,19 +926,19 @@ export class PinwordOverlay {
       inline.append(promptMsg, hint, revealBtn);
       refs.dockMain.append(inline);
     } else {
-      const topRow = document.createElement('div');
-      topRow.className = 'sl-dock-top';
+      const wordRow = document.createElement('div');
+      wordRow.className = 'sl-dock-row-word';
 
       const word = document.createElement('h2');
       word.className = 'sl-dock-word';
       word.textContent = active.term;
-      topRow.append(word);
+      wordRow.append(word);
 
       if (active.pronunciation_ipa) {
         const ipa = document.createElement('span');
         ipa.className = 'sl-ipa';
         ipa.textContent = active.pronunciation_ipa;
-        topRow.append(ipa);
+        wordRow.append(ipa);
       }
 
       const audioBtn = document.createElement('button');
@@ -934,17 +948,20 @@ export class PinwordOverlay {
       audioBtn.setAttribute('aria-label', 'Listen');
       audioBtn.append(createSpeakerIcon(14));
       audioBtn.addEventListener('click', () => speakText(active.term));
-      topRow.append(audioBtn);
+      wordRow.append(audioBtn);
+
+      const transRow = document.createElement('div');
+      transRow.className = 'sl-dock-row-trans';
 
       const trans = document.createElement('span');
       trans.className = 'sl-dock-trans';
       trans.textContent = active.native_translation;
-      topRow.append(trans);
+      transRow.append(trans);
 
       const meta = document.createElement('span');
       meta.className = 'sl-dock-meta';
       meta.textContent = `${active.cefr_level} · ${active.part_of_speech}`;
-      topRow.append(meta);
+      transRow.append(meta);
 
       const example = document.createElement('p');
       example.className = 'sl-dock-example';
@@ -964,7 +981,7 @@ export class PinwordOverlay {
         example.append(tsLink);
       }
 
-      refs.dockMain.append(topRow, example);
+      refs.dockMain.append(wordRow, transRow, example);
     }
 
     const isSaved = this.savedIds.has(active.id);

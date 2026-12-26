@@ -173,27 +173,27 @@
   position: fixed;
   inset: 0;
   z-index: 2147483647;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-rows: minmax(52px, 1fr) auto minmax(112px, 1fr);
+  justify-items: center;
   align-items: center;
-  justify-content: center;
   gap: 12px;
-  padding: 18px 20px;
+  padding: 16px 20px;
   background: rgba(15, 23, 42, 0.46);
   backdrop-filter: blur(5px);
   animation: sl-fade-in 150ms ease-out;
 }
 
-/* Floating Slim Top Bar + Flat Inline Translate Strip */
+/* Floating Slim Top Bar + Flat Inline Translate Strip (expands upward into row 1) */
 .sl-topbar-shell {
-  width: min(840px, 92vw);
+  align-self: end;
+  width: min(840px, 100%);
   border-radius: 14px;
   background: rgba(15, 23, 42, 0.88);
   backdrop-filter: blur(14px);
   border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.36);
   overflow: hidden;
-  flex-shrink: 0;
   pointer-events: auto;
 }
 
@@ -279,7 +279,21 @@
   color: #fcd34d;
 }
 
-/* Flat inline translate strip directly beneath top bar (no popup, no overlap) */
+/* Smooth upward inline translate strip (0fr -> 1fr grid reveal, zero photo shift) */
+.sl-inline-brief-clip {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 140ms ease-out;
+}
+
+.sl-inline-brief-clip.is-open {
+  grid-template-rows: 1fr;
+}
+
+.sl-inline-brief-inner {
+  overflow: hidden;
+}
+
 .sl-inline-brief {
   display: flex;
   align-items: flex-start;
@@ -288,10 +302,6 @@
   padding: 10px 14px 11px;
   border-top: 1px solid rgba(255, 255, 255, 0.10);
   background: rgba(9, 14, 26, 0.45);
-}
-
-.sl-inline-brief[hidden] {
-  display: none !important;
 }
 
 .sl-inline-brief-text {
@@ -316,23 +326,22 @@
   color: #fcd34d;
 }
 
-/* ---------------- Floating Center Diagram ---------------- */
+/* ---------------- Floating Center Diagram (locked in middle grid track) ---------------- */
 .sl-diagram-wrap {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  width: min(1160px, 96vw);
+  width: min(1160px, 100%);
   pointer-events: none;
-  flex-shrink: 1;
   min-height: 0;
 }
 
 .sl-diagram {
   position: relative;
   width: 100%;
-  height: min(500px, calc(90vh - 210px));
-  min-height: 260px;
+  height: min(490px, calc(100vh - 236px));
+  min-height: 240px;
   pointer-events: none;
 }
 
@@ -561,9 +570,13 @@
   padding: 0 11px 0 6px;
 }
 
-/* ---------------- Compact Floating Bottom Word Dock ---------------- */
+/* ---------------- Compact Floating Bottom Word Dock (fixed rhythm, expands downward) ---------------- */
 .sl-word-dock {
-  width: min(840px, 92vw);
+  align-self: start;
+  width: min(840px, 100%);
+  min-height: 108px;
+  max-height: 170px;
+  overflow-y: auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -574,7 +587,6 @@
   backdrop-filter: blur(14px);
   border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.42);
-  flex-shrink: 0;
   pointer-events: auto;
 }
 
@@ -583,14 +595,24 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
 }
 
-.sl-dock-top {
+.sl-dock-row-word {
   display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
+  align-items: center;
+  flex-wrap: nowrap;
   gap: 8px 10px;
+  min-width: 0;
+  min-height: 28px;
+}
+
+.sl-dock-row-trans {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 9px;
+  min-height: 22px;
 }
 
 .sl-dock-word {
