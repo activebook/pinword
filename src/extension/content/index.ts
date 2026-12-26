@@ -67,13 +67,6 @@ if (!win.__pinwordInitialized) {
           return false;
         }
       },
-      onToggleStar: async (imageHash: string) => {
-        try {
-          return await sendToBg<boolean | null>({ kind: 'TOGGLE_HISTORY_STAR', imageHash });
-        } catch {
-          return null;
-        }
-      },
       onClose: () => {
         if (pausedVideoForModal && pausedVideoForModal.paused) {
           void pausedVideoForModal.play().catch(() => {});

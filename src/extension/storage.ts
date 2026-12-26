@@ -24,6 +24,7 @@ import type {
 const SETTINGS_STORAGE_KEY = 'pinwordSettingsV1';
 const SAMPLE_SEEDED_KEY = 'pinwordSampleSeededV1';
 const SAMPLE_HISTORY_HASH = 'sample-cafe-v1';
+const SAMPLE_TIMESTAMP = '1970-01-01T00:00:00.000Z';
 const DB_NAME = 'PinwordDB';
 const DB_VERSION = 2;
 const STORE_ANALYSES = 'analyses';
@@ -237,9 +238,8 @@ export async function ensureDefaultSampleInHistory(): Promise<void> {
   try {
     const tx = db.transaction(STORE_HISTORY, 'readwrite');
     const store = tx.objectStore(STORE_HISTORY);
-    const existingCount: number = await reqToPromise(store.count());
-    if (existingCount === 0) {
-      const nowIso = new Date().toISOString();
+    const existingSample: unknown = await reqToPromise(store.get(SAMPLE_HISTORY_HASH));
+    if (!existingSample) {
       const svgBlob = new Blob([CAFE_SCENE_SVG], { type: 'image/svg+xml;charset=utf-8' });
       const meta = upsertSceneHistoryMeta(null, {
         imageHash: SAMPLE_HISTORY_HASH,
@@ -249,7 +249,7 @@ export async function ensureDefaultSampleInHistory(): Promise<void> {
         nativeLang: 'Simplified Chinese',
         sourceUrl: 'pinword://sample-cafe',
         sourceTitle: 'Sample · Specialty Café Counter',
-        nowIso,
+        nowIso: SAMPLE_TIMESTAMP,
       });
       const record: StoredHistoryRecord = {
         imageHash: SAMPLE_HISTORY_HASH,
@@ -287,7 +287,6 @@ export async function listHistorySummaries(): Promise<SceneHistorySummary[]> {
       summaries.push({
         imageHash: meta.imageHash,
         updatedAt: meta.updatedAt,
-        starred: meta.starred,
         sourceUrl: meta.sourceUrl,
         sourceTitle: meta.sourceTitle,
         cefrLevel: latestVariant.cefrLevel,
@@ -300,10 +299,7 @@ export async function listHistorySummaries(): Promise<SceneHistorySummary[]> {
         videoTimestampSec: meta.videoTimestampSec,
       });
     }
-    summaries.sort((a, b) => {
-      if (a.starred !== b.starred) return a.starred ? -1 : 1;
-      return b.updatedAt.localeCompare(a.updatedAt);
-    });
+    summaries.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     return summaries;
   } finally {
     db.close();
@@ -339,32 +335,7 @@ export async function getHistoryScene(
       videoTimestampSec: meta.videoTimestampSec,
       fromCache: true,
       imageHash: meta.imageHash,
-      starred: meta.starred,
     };
-  } finally {
-    db.close();
-  }
-}
-
-export async function toggleHistoryStar(imageHash: string): Promise<boolean | null> {
-  const db = await openDb();
-  try {
-    const tx = db.transaction(STORE_HISTORY, 'readwrite');
-    const store = tx.objectStore(STORE_HISTORY);
-    const raw: unknown = await reqToPromise(store.get(imageHash));
-    if (!isStoredHistoryRecord(raw)) return null;
-    const parsed = SceneHistoryMetaSchema.safeParse(raw.meta);
-    if (!parsed.success) return null;
-    const nextMeta: SceneHistoryMeta = {
-      ...parsed.data,
-      starred: !parsed.data.starred,
-    };
-    const nextRecord: StoredHistoryRecord = {
-      ...raw,
-      meta: nextMeta,
-    };
-    await reqToPromise(store.put(nextRecord));
-    return nextMeta.starred;
   } finally {
     db.close();
   }
@@ -380,22 +351,16 @@ export async function deleteHistoryScene(imageHash: string): Promise<void> {
   }
 }
 
-export async function clearUnstarredHistory(): Promise<number> {
+export async function deleteHistoryScenes(imageHashes: readonly string[]): Promise<number> {
+  if (imageHashes.length === 0) return 0;
   const db = await openDb();
   try {
     const tx = db.transaction(STORE_HISTORY, 'readwrite');
     const store = tx.objectStore(STORE_HISTORY);
-    const rows: unknown[] = await reqToPromise(store.getAll());
-    let removed = 0;
-    for (const row of rows) {
-      if (!isStoredHistoryRecord(row)) continue;
-      const parsed = SceneHistoryMetaSchema.safeParse(row.meta);
-      if (!parsed.success || !parsed.data.starred) {
-        await reqToPromise(store.delete(row.imageHash));
-        removed += 1;
-      }
+    for (const hash of imageHashes) {
+      await reqToPromise(store.delete(hash));
     }
-    return removed;
+    return imageHashes.length;
   } finally {
     db.close();
   }
@@ -404,16 +369,14 @@ export async function clearUnstarredHistory(): Promise<number> {
 export async function getHistoryStats(): Promise<HistoryStorageStats> {
   const db = await openDb();
   let sceneCount = 0;
-  let starredCount = 0;
   try {
     const tx = db.transaction(STORE_HISTORY, 'readonly');
     const rows: unknown[] = await reqToPromise(tx.objectStore(STORE_HISTORY).getAll());
     for (const row of rows) {
       if (!isStoredHistoryRecord(row)) continue;
-      const parsed = SceneHistoryMetaSchema.safeParse(row.meta);
-      if (!parsed.success) continue;
-      sceneCount += 1;
-      if (parsed.data.starred) starredCount += 1;
+      if (SceneHistoryMetaSchema.safeParse(row.meta).success) {
+        sceneCount += 1;
+      }
     }
   } finally {
     db.close();
@@ -429,7 +392,7 @@ export async function getHistoryStats(): Promise<HistoryStorageStats> {
     // Storage estimate unsupported
   }
 
-  return { sceneCount, starredCount, usageBytes };
+  return { sceneCount, usageBytes };
 }
 
 export async function listSavedCards(): Promise<SavedCard[]> {

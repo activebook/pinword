@@ -9,7 +9,7 @@
 - **Frameless floating overlay:** Non-blocking corner status pill with attention-aware reveal over a softly dimmed webpage—clean dots on the photo, surrounding word pills, flat inline translation strip, and a compact bottom word dock.
 - **Interactive learning:** Collision-free vocabulary pins, hover bounding boxes, `speechSynthesis` pronunciation, Quiz Mode (`?` masks), CEFR level switcher, and contextual example sentences.
 - **Local-first & BYOK:** Bring your own Gemini or OpenAI-compatible API key. Settings and saved flashcards stay locally in your browser with idempotent JSON backup/restore and Anki TSV export.
-- **Zero-key starter scene:** Seeds a built-in illustrated café scene into **History** on first run so you can explore immediately (and delete it anytime).
+- **Zero-key starter scene:** Seeds an illustrated café scene at the bottom (oldest) of **History** on first run so you can open and explore immediately (and delete it anytime).
 
 ## Build & Install (Unpacked)
 

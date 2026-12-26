@@ -15,7 +15,7 @@ if (!requiredIcons.every((name) => existsSync(resolve(iconsDir, name)))) {
   execFileSync(process.execPath, [resolve(__dirname, 'generate-icons.mjs')], { stdio: 'inherit' });
 }
 
-// Pass 1: HTML pages (popup.html, demo.html)
+// Pass 1: HTML pages (popup.html, viewer.html)
 await build({
   root: resolve(rootDir, 'src/extension'),
   base: './',
@@ -29,7 +29,7 @@ await build({
     rollupOptions: {
       input: {
         popup: resolve(rootDir, 'src/extension/popup/popup.html'),
-        demo: resolve(rootDir, 'src/extension/demo/demo.html'),
+        viewer: resolve(rootDir, 'src/extension/viewer/viewer.html'),
       },
       output: {
         entryFileNames: 'assets/[name]-[hash].js',
@@ -40,8 +40,8 @@ await build({
   },
 });
 
-// Flatten popup/popup.html -> popup.html and demo/demo.html -> demo.html cleanly
-for (const page of ['popup', 'demo']) {
+// Flatten popup/popup.html -> popup.html and viewer/viewer.html -> viewer.html cleanly
+for (const page of ['popup', 'viewer']) {
   const nested = resolve(distDir, page, `${page}.html`);
   const flat = resolve(distDir, `${page}.html`);
   if (existsSync(nested)) {
@@ -114,7 +114,7 @@ const expectedFiles = [
   'background.js',
   'content.js',
   'popup.html',
-  'demo.html',
+  'viewer.html',
   'icons/icon16.png',
   'icons/icon48.png',
   'icons/icon128.png',

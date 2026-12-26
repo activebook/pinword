@@ -29,9 +29,19 @@
 
     <main>
       <section id="panel-history" class="panel is-active">
-        <div class="history-toolbar">
+        <div id="history-toolbar-normal" class="history-toolbar">
           <span id="history-stats" class="history-stats">0 scenes</span>
-          <button id="btn-clear-history" class="btn-mini" type="button">Clear unstarred</button>
+          <button id="btn-clear-mode" class="btn-mini" type="button">Clear</button>
+        </div>
+        <div id="history-toolbar-select" class="history-toolbar" hidden>
+          <label class="select-all-row">
+            <input id="checkbox-select-all" type="checkbox" />
+            <span>Select all</span>
+          </label>
+          <div class="select-actions">
+            <button id="btn-delete-selected" class="btn-mini btn-danger" type="button" disabled>Delete (0)</button>
+            <button id="btn-cancel-clear" class="btn-mini" type="button">Cancel</button>
+          </div>
         </div>
         <div id="history-status" class="status-line" hidden></div>
         <div id="history-list" class="deck-list"></div>

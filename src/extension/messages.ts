@@ -28,13 +28,11 @@ export interface AnalyzeSuccessPayload {
   readonly videoTimestampSec?: number;
   readonly fromCache: boolean;
   readonly imageHash?: string;
-  readonly starred?: boolean;
 }
 
 export interface SceneHistorySummary {
   readonly imageHash: string;
   readonly updatedAt: string;
-  readonly starred: boolean;
   readonly sourceUrl: string;
   readonly sourceTitle: string;
   readonly cefrLevel: CefrLevel;
@@ -49,7 +47,6 @@ export interface SceneHistorySummary {
 
 export interface HistoryStorageStats {
   readonly sceneCount: number;
-  readonly starredCount: number;
   readonly usageBytes?: number;
 }
 
@@ -97,13 +94,10 @@ export type ContentToBgMessage =
   | { readonly kind: 'GET_SETTINGS' }
   | { readonly kind: 'SAVE_SETTINGS'; readonly settings: ExtensionSettings }
   | { readonly kind: 'MERGE_CARDS'; readonly cards: readonly SavedCard[] }
-  | { readonly kind: 'OPEN_DEMO_TAB' }
-  | { readonly kind: 'TRIGGER_POPUP_SETTINGS_HINT' }
   | { readonly kind: 'LIST_HISTORY' }
   | { readonly kind: 'GET_HISTORY_SCENE'; readonly imageHash: string; readonly variantKey?: string }
-  | { readonly kind: 'TOGGLE_HISTORY_STAR'; readonly imageHash: string }
   | { readonly kind: 'DELETE_HISTORY_SCENE'; readonly imageHash: string }
-  | { readonly kind: 'CLEAR_UNSTARRED_HISTORY' }
+  | { readonly kind: 'DELETE_HISTORY_SCENES'; readonly imageHashes: readonly string[] }
   | { readonly kind: 'GET_HISTORY_STATS' };
 
 export type BgToContentMessage =

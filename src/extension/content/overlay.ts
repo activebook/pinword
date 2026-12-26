@@ -9,13 +9,19 @@ import {
   type CefrLevel,
   type SceneAnnotation,
 } from '../../core/schema';
+import {
+  createBookmarkIcon,
+  createChevronIcon,
+  createCloseIcon,
+  createQuizIcon,
+  createSpeakerIcon,
+} from '../icons';
 import type { AnalyzeSuccessPayload } from '../messages';
 import overlayStyles from './overlay.css?inline';
 
 export interface LightboxCallbacks {
   readonly onChangeLevel: (level: CefrLevel) => void;
   readonly onSaveCard: (annotation: SceneAnnotation, payload: AnalyzeSuccessPayload) => Promise<boolean>;
-  readonly onToggleStar?: (imageHash: string) => Promise<boolean | null>;
   readonly onClose: () => void;
 }
 
@@ -28,7 +34,6 @@ export interface ErrorPillCallbacks {
 interface CanvasRefs {
   readonly summaryBtn: HTMLButtonElement;
   readonly inlineBrief: HTMLDivElement;
-  readonly starBtn: HTMLButtonElement | null;
   readonly quizBtn: HTMLButtonElement;
   readonly diagram: HTMLDivElement;
   readonly imageFrame: HTMLDivElement;
@@ -130,7 +135,6 @@ export class PinwordOverlay {
   private activeIndex = 0;
   private quizMode = false;
   private briefOpen = false;
-  private starred = false;
   private revealedIds = new Set<string>();
   private savedIds = new Set<string>();
   private savingInFlight = false;
@@ -366,7 +370,6 @@ export class PinwordOverlay {
     this.activeIndex = 0;
     this.quizMode = initialQuizMode;
     this.briefOpen = false;
-    this.starred = Boolean(payload.starred);
     this.revealedIds.clear();
     this.savingInFlight = false;
     this.currentCallbacks = callbacks;
@@ -489,38 +492,23 @@ export class PinwordOverlay {
       this.syncTopbar();
     });
 
-    let starBtn: HTMLButtonElement | null = null;
-    if (payload.imageHash && callbacks.onToggleStar) {
-      const hash = payload.imageHash;
-      const toggleFn = callbacks.onToggleStar;
-      starBtn = document.createElement('button');
-      starBtn.type = 'button';
-      starBtn.className = 'sl-topbar-btn';
-      starBtn.title = 'Keep this scene in history';
-      starBtn.addEventListener('click', async () => {
-        const next = await toggleFn(hash);
-        if (next !== null) {
-          this.starred = next;
-          this.syncTopbar();
-        }
-      });
-    }
-
     const quizBtn = document.createElement('button');
     quizBtn.type = 'button';
     quizBtn.className = 'sl-topbar-btn';
+    quizBtn.title = 'Quiz Mode (Q)';
+    quizBtn.setAttribute('aria-label', 'Toggle Quiz Mode');
+    quizBtn.append(createQuizIcon(15));
     quizBtn.addEventListener('click', () => this.toggleQuizMode());
 
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'sl-icon-close';
+    closeBtn.title = 'Close (Esc)';
     closeBtn.setAttribute('aria-label', 'Close');
-    closeBtn.textContent = '×';
+    closeBtn.append(createCloseIcon(16));
     closeBtn.addEventListener('click', () => this.dismiss());
 
-    topbarRow.append(levelSelect, summaryBtn);
-    if (starBtn) topbarRow.append(starBtn);
-    topbarRow.append(quizBtn, closeBtn);
+    topbarRow.append(levelSelect, summaryBtn, quizBtn, closeBtn);
 
     // Flat inline translation strip (no popup, no overlap)
     const inlineBrief = document.createElement('div');
@@ -540,7 +528,9 @@ export class PinwordOverlay {
     const briefListenBtn = document.createElement('button');
     briefListenBtn.type = 'button';
     briefListenBtn.className = 'sl-audio-btn';
-    briefListenBtn.textContent = 'Listen';
+    briefListenBtn.title = 'Listen to summary';
+    briefListenBtn.setAttribute('aria-label', 'Listen to summary');
+    briefListenBtn.append(createSpeakerIcon(14));
     briefListenBtn.addEventListener('click', () => speakText(payload.analysis.scene.summary_target_lang));
 
     inlineBrief.append(inlineTextWrap, briefListenBtn);
@@ -595,18 +585,18 @@ export class PinwordOverlay {
     const saveBtn = document.createElement('button');
     saveBtn.type = 'button';
     saveBtn.className = 'sl-save-btn';
+    saveBtn.title = 'Save to Deck';
+    saveBtn.setAttribute('aria-label', 'Save to Deck');
+    saveBtn.append(createBookmarkIcon(false, 15));
     saveBtn.addEventListener('click', async () => {
       if (!this.activePayload || this.savingInFlight) return;
       const active = this.activePayload.analysis.annotations[this.activeIndex];
       if (!active || this.savedIds.has(active.id)) return;
       this.savingInFlight = true;
-      saveBtn.textContent = 'Saving…';
       const ok = await callbacks.onSaveCard(active, this.activePayload);
       this.savingInFlight = false;
       if (ok) {
         this.savedIds.add(active.id);
-      } else {
-        saveBtn.textContent = 'Retry';
       }
       this.syncAllState();
     });
@@ -617,8 +607,9 @@ export class PinwordOverlay {
     const prevBtn = document.createElement('button');
     prevBtn.type = 'button';
     prevBtn.className = 'sl-step-btn';
+    prevBtn.title = 'Previous (←)';
     prevBtn.setAttribute('aria-label', 'Previous pin');
-    prevBtn.textContent = '←';
+    prevBtn.append(createChevronIcon('left', 15));
     prevBtn.addEventListener('click', () => {
       const total = payload.analysis.annotations.length;
       this.selectPin((this.activeIndex - 1 + total) % total);
@@ -630,8 +621,9 @@ export class PinwordOverlay {
     const nextBtn = document.createElement('button');
     nextBtn.type = 'button';
     nextBtn.className = 'sl-step-btn';
+    nextBtn.title = 'Next (→)';
     nextBtn.setAttribute('aria-label', 'Next pin');
-    nextBtn.textContent = '→';
+    nextBtn.append(createChevronIcon('right', 15));
     nextBtn.addEventListener('click', () => {
       const total = payload.analysis.annotations.length;
       this.selectPin((this.activeIndex + 1) % total);
@@ -647,7 +639,6 @@ export class PinwordOverlay {
     this.refs = {
       summaryBtn,
       inlineBrief,
-      starBtn,
       quizBtn,
       diagram,
       imageFrame,
@@ -828,12 +819,8 @@ export class PinwordOverlay {
 
     refs.summaryBtn.classList.toggle('is-open', this.briefOpen);
     refs.inlineBrief.hidden = !this.briefOpen;
-    if (refs.starBtn) {
-      refs.starBtn.classList.toggle('is-active', this.starred);
-      refs.starBtn.textContent = this.starred ? '★ Kept' : '☆ Keep';
-    }
     refs.quizBtn.classList.toggle('is-active', this.quizMode);
-    refs.quizBtn.textContent = this.quizMode ? '? Quiz' : 'Quiz';
+    refs.quizBtn.setAttribute('aria-pressed', String(this.quizMode));
   }
 
   private syncAllState(): void {
@@ -943,7 +930,9 @@ export class PinwordOverlay {
       const audioBtn = document.createElement('button');
       audioBtn.type = 'button';
       audioBtn.className = 'sl-audio-btn';
-      audioBtn.textContent = 'Listen';
+      audioBtn.title = 'Listen (Space)';
+      audioBtn.setAttribute('aria-label', 'Listen');
+      audioBtn.append(createSpeakerIcon(14));
       audioBtn.addEventListener('click', () => speakText(active.term));
       topRow.append(audioBtn);
 
@@ -980,9 +969,9 @@ export class PinwordOverlay {
 
     const isSaved = this.savedIds.has(active.id);
     refs.saveBtn.className = isSaved ? 'sl-save-btn is-saved' : 'sl-save-btn';
-    if (!this.savingInFlight) {
-      refs.saveBtn.textContent = isSaved ? 'Saved' : 'Save';
-    }
+    refs.saveBtn.title = isSaved ? 'Saved to Deck' : 'Save to Deck';
+    refs.saveBtn.setAttribute('aria-label', isSaved ? 'Saved to Deck' : 'Save to Deck');
+    refs.saveBtn.replaceChildren(createBookmarkIcon(isSaved, 15));
     refs.stepCount.textContent = `${this.activeIndex + 1}/${annotations.length}`;
   }
 }

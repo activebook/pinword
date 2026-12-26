@@ -16,8 +16,8 @@ import type {
   SaveCardResponse,
 } from './messages';
 import {
-  clearUnstarredHistory,
   deleteHistoryScene,
+  deleteHistoryScenes,
   deleteSavedCard,
   ensureDefaultSampleInHistory,
   getCachedAnalysis,
@@ -31,7 +31,6 @@ import {
   putSavedCard,
   saveSceneToHistory,
   saveSettings,
-  toggleHistoryStar,
 } from './storage';
 
 const MENU_IMAGE = 'pinword-pin-image';
@@ -127,9 +126,8 @@ async function runAnalysisPipeline(params: {
 
   const cached = await getCachedAnalysis(cacheKey);
   if (cached) {
-    let starred = false;
     if (settings.saveHistory) {
-      starred = await saveSceneToHistory({
+      await saveSceneToHistory({
         imageHash,
         imageBlob: params.encoded.blob,
         analysis: cached,
@@ -152,7 +150,6 @@ async function runAnalysisPipeline(params: {
       videoTimestampSec: params.videoTimestampSec,
       fromCache: true,
       imageHash: settings.saveHistory ? imageHash : undefined,
-      starred,
     });
   }
 
@@ -171,9 +168,8 @@ async function runAnalysisPipeline(params: {
 
   await putCachedAnalysis(cacheKey, vlmResult.value);
 
-  let starred = false;
   if (settings.saveHistory) {
-    starred = await saveSceneToHistory({
+    await saveSceneToHistory({
       imageHash,
       imageBlob: params.encoded.blob,
       analysis: vlmResult.value,
@@ -197,7 +193,6 @@ async function runAnalysisPipeline(params: {
     videoTimestampSec: params.videoTimestampSec,
     fromCache: false,
     imageHash: settings.saveHistory ? imageHash : undefined,
-    starred,
   });
 }
 
@@ -230,11 +225,6 @@ async function handleMessage(
     case 'MERGE_CARDS':
       return mergeIntoSavedCards(msg.cards);
 
-    case 'OPEN_DEMO_TAB':
-    case 'TRIGGER_POPUP_SETTINGS_HINT':
-      await chrome.tabs.create({ url: chrome.runtime.getURL('demo.html?mode=open') });
-      return ok(true);
-
     case 'LIST_HISTORY':
       await ensureDefaultSampleInHistory();
       return listHistorySummaries();
@@ -242,15 +232,12 @@ async function handleMessage(
     case 'GET_HISTORY_SCENE':
       return getHistoryScene(msg.imageHash, msg.variantKey);
 
-    case 'TOGGLE_HISTORY_STAR':
-      return toggleHistoryStar(msg.imageHash);
-
     case 'DELETE_HISTORY_SCENE':
       await deleteHistoryScene(msg.imageHash);
       return ok(true);
 
-    case 'CLEAR_UNSTARRED_HISTORY':
-      return clearUnstarredHistory();
+    case 'DELETE_HISTORY_SCENES':
+      return deleteHistoryScenes(msg.imageHashes);
 
     case 'GET_HISTORY_STATS':
       await ensureDefaultSampleInHistory();
@@ -371,13 +358,10 @@ const VALID_MESSAGE_KINDS: ReadonlySet<string> = new Set<ContentToBgMessage['kin
   'GET_SETTINGS',
   'SAVE_SETTINGS',
   'MERGE_CARDS',
-  'OPEN_DEMO_TAB',
-  'TRIGGER_POPUP_SETTINGS_HINT',
   'LIST_HISTORY',
   'GET_HISTORY_SCENE',
-  'TOGGLE_HISTORY_STAR',
   'DELETE_HISTORY_SCENE',
-  'CLEAR_UNSTARRED_HISTORY',
+  'DELETE_HISTORY_SCENES',
   'GET_HISTORY_STATS',
 ]);
 

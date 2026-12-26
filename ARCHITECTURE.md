@@ -37,14 +37,14 @@ Trigger (Context Menu / YouTube Button / Hotkey)
 - `chrome.storage.local`: validated `ExtensionSettings` (provider, API key, model, languages, CEFR level, reveal mode).
 - `IndexedDB` (`PinwordDB`, version 2, D-004):
   - `analyses`: LRU-capped cache (50 entries) keyed by `computeCacheKey()`.
-  - `history`: binary JPEG scene `Blob` + thumbnail `Blob` keyed by `imageHash`, storing per-level/language `variants` (100-entry LRU; `starred` entries exempt from eviction; controlled by `settings.saveHistory`).
+  - `history`: binary JPEG scene `Blob` + thumbnail `Blob` keyed by `imageHash`, storing per-level/language `variants` (100-entry LRU; controlled by `settings.saveHistory`).
   - `cards`: saved `SavedCard` flashcards with cropped JPEG thumbnails (`<= 280 px` wide).
 - No remote telemetry, no backend proxy, and no key interpolation in error diagnostics.
 
 ## Build Pipeline (D-003)
 
 `scripts/build.mjs` runs a three-pass programmatic Vite build:
-1. Pass 1 (`emptyOutDir: true`): emits `dist/popup.html` and `dist/demo.html`.
+1. Pass 1 (`emptyOutDir: true`): emits `dist/popup.html` and `dist/viewer.html`.
 2. Pass 2 (`emptyOutDir: false`): bundles `src/extension/background.ts` as single ESM `dist/background.js`.
 3. Pass 3 (`emptyOutDir: false`): bundles `src/extension/content/index.ts` as self-contained IIFE `dist/content.js`.
 4. Copies `public/manifest.json` and generated PNG icons (`public/icons/icon{16,48,128}.png`) into `dist/`, and asserts `dist/content.js` has no top-level ESM syntax.

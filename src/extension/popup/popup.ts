@@ -11,6 +11,7 @@ import {
   type ExtensionSettings,
   type SavedCard,
 } from '../../core/schema';
+import { createSpeakerIcon, createTrashIcon } from '../icons';
 import type {
   AnalyzeSuccessPayload,
   ContentToBgMessage,
@@ -50,11 +51,10 @@ const PREVIEW_CARDS: SavedCard[] = SAMPLE_SCENE_ANALYSIS.annotations.slice(0, 3)
 
 const PREVIEW_HISTORY: SceneHistorySummary[] = [
   {
-    imageHash: 'sample-preview',
-    updatedAt: new Date().toISOString(),
-    starred: true,
+    imageHash: 'sample-cafe-v1',
+    updatedAt: '1970-01-01T00:00:00.000Z',
     sourceUrl: 'pinword://sample-cafe',
-    sourceTitle: 'Sample Specialty Café Counter',
+    sourceTitle: 'Sample · Specialty Café Counter',
     cefrLevel: 'B1',
     targetLang: 'English',
     nativeLang: 'Simplified Chinese',
@@ -95,8 +95,11 @@ function showStatus(el: HTMLElement, text: string, isError: boolean = false): vo
   el.classList.toggle('is-error', isError);
 }
 
-function formatRelativeTime(iso: string): string {
-  const diffSec = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 1000));
+function formatHistoryWhen(item: SceneHistorySummary): string {
+  if (item.sourceUrl === 'pinword://sample-cafe' || item.updatedAt.startsWith('1970-')) {
+    return 'Sample';
+  }
+  const diffSec = Math.max(0, Math.floor((Date.now() - Date.parse(item.updatedAt)) / 1000));
   if (diffSec < 60) return 'just now';
   if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
   if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
@@ -119,14 +122,45 @@ function formatBytes(bytes: number): string {
 
 let cachedCards: SavedCard[] = [];
 let cachedHistory: SceneHistorySummary[] = [];
+let cachedStats: HistoryStorageStats | undefined;
+let clearMode = false;
+const selectedHistoryIds = new Set<string>();
+
+function syncClearToolbar(): void {
+  getEl('history-toolbar-normal').hidden = clearMode;
+  getEl('history-toolbar-select').hidden = !clearMode;
+  getEl('btn-clear-mode').hidden = cachedHistory.length === 0;
+
+  const delBtn = getEl<HTMLButtonElement>('btn-delete-selected');
+  delBtn.textContent = `Delete (${selectedHistoryIds.size})`;
+  delBtn.disabled = selectedHistoryIds.size === 0;
+
+  const selectAll = getEl<HTMLInputElement>('checkbox-select-all');
+  const allSelected =
+    cachedHistory.length > 0 && cachedHistory.every((h) => selectedHistoryIds.has(h.imageHash));
+  selectAll.checked = allSelected;
+  selectAll.indeterminate = selectedHistoryIds.size > 0 && !allSelected;
+}
 
 function renderHistory(items: SceneHistorySummary[], stats?: HistoryStorageStats): void {
   cachedHistory = items;
+  if (stats) cachedStats = stats;
+
+  // Prune any stale selections
+  const present = new Set(items.map((h) => h.imageHash));
+  for (const id of Array.from(selectedHistoryIds)) {
+    if (!present.has(id)) selectedHistoryIds.delete(id);
+  }
+  if (items.length === 0) clearMode = false;
+
   getEl('history-count').textContent = String(items.length);
-  const statsText = stats?.usageBytes !== undefined
-    ? `${stats.sceneCount} scene(s) · ${stats.starredCount} kept · ${formatBytes(stats.usageBytes)}`
-    : `${items.length} scene(s)`;
+  const statsText =
+    cachedStats?.usageBytes !== undefined
+      ? `${cachedStats.sceneCount} scene(s) · ${formatBytes(cachedStats.usageBytes)}`
+      : `${items.length} scene(s)`;
   getEl('history-stats').textContent = statsText;
+
+  syncClearToolbar();
 
   const list = getEl('history-list');
   list.replaceChildren();
@@ -134,15 +168,32 @@ function renderHistory(items: SceneHistorySummary[], stats?: HistoryStorageStats
   if (items.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'deck-empty';
-    empty.textContent = 'Scanned scenes appear here automatically so you can reopen and quiz them anytime at $0 API cost.';
+    empty.textContent = 'Scanned scenes appear here so you can reopen and quiz them anytime.';
     list.append(empty);
     return;
   }
 
   for (const item of items) {
+    const isSelected = selectedHistoryIds.has(item.imageHash);
     const row = document.createElement('div');
-    row.className = item.starred ? 'history-row is-starred' : 'history-row';
-    row.title = 'Click to reopen scene in Lightbox';
+    row.className = clearMode && isSelected ? 'history-row is-selected' : 'history-row';
+    row.title = clearMode ? 'Toggle selection' : 'Click to open scene';
+
+    if (clearMode) {
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.className = 'row-checkbox';
+      cb.checked = isSelected;
+      cb.setAttribute('aria-label', `Select ${item.sourceTitle || item.imageHash}`);
+      cb.addEventListener('click', (event) => {
+        event.stopPropagation();
+        if (cb.checked) selectedHistoryIds.add(item.imageHash);
+        else selectedHistoryIds.delete(item.imageHash);
+        row.classList.toggle('is-selected', cb.checked);
+        syncClearToolbar();
+      });
+      row.append(cb);
+    }
 
     const img = document.createElement('img');
     img.className = 'history-thumb';
@@ -168,43 +219,42 @@ function renderHistory(items: SceneHistorySummary[], stats?: HistoryStorageStats
 
     const meta = document.createElement('div');
     meta.className = 'history-meta';
-    const domain = formatDomain(item.sourceUrl);
+    const when = formatHistoryWhen(item);
     const variantsNote = item.variantCount > 1 ? ` · ${item.variantCount} lvls` : '';
-    meta.textContent = `${domain} · ${item.pinCount} pins${variantsNote} · ${formatRelativeTime(item.updatedAt)}`;
+    const domainPart = when === 'Sample' ? 'Built-in sample' : formatDomain(item.sourceUrl);
+    meta.textContent = `${domainPart} · ${item.pinCount} pins${variantsNote} · ${when}`;
 
     content.append(head, summary, meta);
+    row.append(img, content);
 
-    const actions = document.createElement('div');
-    actions.className = 'card-actions';
+    if (!clearMode) {
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'btn-icon is-danger';
+      delBtn.title = 'Delete scene';
+      delBtn.setAttribute('aria-label', 'Delete scene');
+      delBtn.append(createTrashIcon(14));
+      delBtn.addEventListener('click', async (event) => {
+        event.stopPropagation();
+        if (!isExtensionEnv) {
+          renderHistory(cachedHistory.filter((h) => h.imageHash !== item.imageHash));
+          return;
+        }
+        await sendBg({ kind: 'DELETE_HISTORY_SCENE', imageHash: item.imageHash });
+        await refreshHistory();
+      });
+      row.append(delBtn);
+    }
 
-    const starBtn = document.createElement('button');
-    starBtn.type = 'button';
-    starBtn.className = item.starred ? 'btn-mini btn-star is-starred' : 'btn-mini btn-star';
-    starBtn.textContent = item.starred ? '★ Kept' : '☆ Keep';
-    starBtn.addEventListener('click', async (event) => {
-      event.stopPropagation();
-      if (!isExtensionEnv) return;
-      await sendBg<boolean | null>({ kind: 'TOGGLE_HISTORY_STAR', imageHash: item.imageHash });
-      await refreshHistory();
-    });
-
-    const delBtn = document.createElement('button');
-    delBtn.type = 'button';
-    delBtn.className = 'btn-mini';
-    delBtn.textContent = 'Delete';
-    delBtn.addEventListener('click', async (event) => {
-      event.stopPropagation();
-      if (!isExtensionEnv) {
-        renderHistory(cachedHistory.filter((h) => h.imageHash !== item.imageHash));
-        return;
+    row.addEventListener('click', () => {
+      if (clearMode) {
+        if (selectedHistoryIds.has(item.imageHash)) selectedHistoryIds.delete(item.imageHash);
+        else selectedHistoryIds.add(item.imageHash);
+        renderHistory(cachedHistory);
+      } else {
+        void openHistoryScene(item.imageHash);
       }
-      await sendBg({ kind: 'DELETE_HISTORY_SCENE', imageHash: item.imageHash });
-      await refreshHistory();
     });
-
-    actions.append(starBtn, delBtn);
-    row.append(img, content, actions);
-    row.addEventListener('click', () => void openHistoryScene(item.imageHash));
     list.append(row);
   }
 }
@@ -223,7 +273,7 @@ async function refreshHistory(): Promise<void> {
 
 async function openHistoryScene(imageHash: string): Promise<void> {
   if (!isExtensionEnv) {
-    window.open('./demo.html?mode=open', '_blank');
+    window.open(`./viewer.html?history=${encodeURIComponent(imageHash)}`, '_blank');
     return;
   }
   const payload = await sendBg<AnalyzeSuccessPayload | null>({
@@ -242,11 +292,11 @@ async function openHistoryScene(imageHash: string): Promise<void> {
       window.close();
       return;
     } catch {
-      // Content script not ready on this tab; open dedicated viewer page
+      // Restricted or non-injected tab; open minimal viewer tab
     }
   }
   await chrome.tabs.create({
-    url: chrome.runtime.getURL(`demo.html?history=${encodeURIComponent(imageHash)}`),
+    url: chrome.runtime.getURL(`viewer.html?history=${encodeURIComponent(imageHash)}`),
   });
   window.close();
 }
@@ -304,15 +354,19 @@ function renderDeck(cards: SavedCard[]): void {
     actions.className = 'card-actions';
 
     const listenBtn = document.createElement('button');
-    listenBtn.className = 'btn-mini';
+    listenBtn.className = 'btn-icon';
     listenBtn.type = 'button';
-    listenBtn.textContent = 'Listen';
+    listenBtn.title = 'Listen';
+    listenBtn.setAttribute('aria-label', `Listen to ${card.term}`);
+    listenBtn.append(createSpeakerIcon(14));
     listenBtn.addEventListener('click', () => speakWord(card.term));
 
     const delBtn = document.createElement('button');
-    delBtn.className = 'btn-mini';
+    delBtn.className = 'btn-icon is-danger';
     delBtn.type = 'button';
-    delBtn.textContent = 'Delete';
+    delBtn.title = 'Delete card';
+    delBtn.setAttribute('aria-label', `Delete ${card.term}`);
+    delBtn.append(createTrashIcon(14));
     delBtn.addEventListener('click', async () => {
       if (isExtensionEnv) {
         await sendBg({ kind: 'DELETE_CARD', cardId: card.id });
@@ -409,14 +463,45 @@ async function init(): Promise<void> {
   getEl('btn-region').addEventListener('click', () => void triggerRegionInActiveTab());
   getEl('provider').addEventListener('change', applyProviderVisibility);
 
-  getEl('btn-clear-history').addEventListener('click', async () => {
+  // History multi-select Clear mode
+  getEl('btn-clear-mode').addEventListener('click', () => {
+    clearMode = true;
+    selectedHistoryIds.clear();
+    getEl('history-status').hidden = true;
+    renderHistory(cachedHistory);
+  });
+
+  getEl('btn-cancel-clear').addEventListener('click', () => {
+    clearMode = false;
+    selectedHistoryIds.clear();
+    renderHistory(cachedHistory);
+  });
+
+  getEl('checkbox-select-all').addEventListener('change', (event) => {
+    const checked = event.target instanceof HTMLInputElement && event.target.checked;
+    selectedHistoryIds.clear();
+    if (checked) {
+      for (const h of cachedHistory) selectedHistoryIds.add(h.imageHash);
+    }
+    renderHistory(cachedHistory);
+  });
+
+  getEl('btn-delete-selected').addEventListener('click', async () => {
+    const ids = Array.from(selectedHistoryIds);
+    if (ids.length === 0) return;
     if (!isExtensionEnv) {
-      renderHistory(cachedHistory.filter((h) => h.starred));
+      const idSet = new Set(ids);
+      clearMode = false;
+      selectedHistoryIds.clear();
+      renderHistory(cachedHistory.filter((h) => !idSet.has(h.imageHash)));
+      showStatus(getEl('history-status'), `Deleted ${ids.length} scene(s).`);
       return;
     }
-    const removed = await sendBg<number>({ kind: 'CLEAR_UNSTARRED_HISTORY' });
+    const removed = await sendBg<number>({ kind: 'DELETE_HISTORY_SCENES', imageHashes: ids });
+    clearMode = false;
+    selectedHistoryIds.clear();
     await refreshHistory();
-    showStatus(getEl('history-status'), `Cleared ${removed} unstarred scene(s).`);
+    showStatus(getEl('history-status'), `Deleted ${removed} scene(s).`);
   });
 
   const bindKeyToggle = (inputId: string, btnId: string) => {
