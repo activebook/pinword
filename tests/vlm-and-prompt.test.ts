@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildAnalysisPrompt } from '../src/core/prompt';
 import {
   DEFAULT_SETTINGS,
+  SUPPORTED_LANGUAGES,
   parseSettingsWithMigration,
   type ExtensionSettings,
 } from '../src/core/schema';
@@ -214,6 +215,19 @@ describe('parseSettingsWithMigration', () => {
       geminiApiKey: 'new-gem',
     });
     expect(keepExisting.geminiApiKey).toBe('new-gem');
+  });
+
+  it('caps supported languages at 10 and falls back unsupported legacy languages while preserving keys', () => {
+    expect(SUPPORTED_LANGUAGES.length).toBeLessThanOrEqual(10);
+    const migrated = parseSettingsWithMigration({
+      provider: 'gemini',
+      geminiApiKey: 'keep-me',
+      targetLang: 'Klingon',
+      nativeLang: 'Esperanto',
+    });
+    expect(migrated.geminiApiKey).toBe('keep-me');
+    expect(migrated.targetLang).toBe(DEFAULT_SETTINGS.targetLang);
+    expect(migrated.nativeLang).toBe(DEFAULT_SETTINGS.nativeLang);
   });
 });
 

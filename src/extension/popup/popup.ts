@@ -6,6 +6,8 @@ import {
   ExtensionSettingsSchema,
   ProviderKindSchema,
   RevealModeSchema,
+  SUPPORTED_LANGUAGES,
+  SupportedLanguageSchema,
   type ExtensionSettings,
   type SavedCard,
 } from '../../core/schema';
@@ -135,7 +137,10 @@ function renderDeck(cards: SavedCard[]): void {
     delBtn.type = 'button';
     delBtn.textContent = 'Delete';
     delBtn.addEventListener('click', async () => {
-      if (isExtensionEnv) {
+      populateLanguageSelect(getEl<HTMLSelectElement>('target-lang'));
+  populateLanguageSelect(getEl<HTMLSelectElement>('native-lang'));
+
+  if (isExtensionEnv) {
         await sendBg({ kind: 'DELETE_CARD', cardId: card.id });
         renderDeck(await sendBg<SavedCard[]>({ kind: 'LIST_CARDS' }));
       } else {
@@ -156,6 +161,16 @@ function applyProviderVisibility(): void {
   getEl('openai-fields').hidden = isGemini;
 }
 
+function populateLanguageSelect(select: HTMLSelectElement): void {
+  select.replaceChildren();
+  for (const lang of SUPPORTED_LANGUAGES) {
+    const opt = document.createElement('option');
+    opt.value = lang;
+    opt.textContent = lang;
+    select.append(opt);
+  }
+}
+
 function fillSettingsForm(settings: ExtensionSettings): void {
   getEl<HTMLSelectElement>('provider').value = settings.provider;
   getEl<HTMLInputElement>('gemini-api-key').value = settings.geminiApiKey;
@@ -164,8 +179,8 @@ function fillSettingsForm(settings: ExtensionSettings): void {
   getEl<HTMLInputElement>('openai-api-key').value = settings.openaiApiKey;
   getEl<HTMLInputElement>('openai-base').value = settings.openaiBaseUrl;
   getEl<HTMLInputElement>('openai-model').value = settings.openaiModel;
-  getEl<HTMLInputElement>('target-lang').value = settings.targetLang;
-  getEl<HTMLInputElement>('native-lang').value = settings.nativeLang;
+  getEl<HTMLSelectElement>('target-lang').value = settings.targetLang;
+  getEl<HTMLSelectElement>('native-lang').value = settings.nativeLang;
   getEl<HTMLSelectElement>('cefr-level').value = settings.cefrLevel;
   getEl<HTMLSelectElement>('reveal-mode').value = settings.revealMode;
   getEl<HTMLInputElement>('yt-btn-enabled').checked = settings.youtubeButtonEnabled;
@@ -268,7 +283,10 @@ async function init(): Promise<void> {
       showStatus(getEl('deck-status'), parsed.error, true);
       return;
     }
-    if (isExtensionEnv) {
+    populateLanguageSelect(getEl<HTMLSelectElement>('target-lang'));
+  populateLanguageSelect(getEl<HTMLSelectElement>('native-lang'));
+
+  if (isExtensionEnv) {
       const merged = await sendBg<MergeCardsResponse>({ kind: 'MERGE_CARDS', cards: parsed.value.cards });
       renderDeck(await sendBg<SavedCard[]>({ kind: 'LIST_CARDS' }));
       showStatus(
@@ -289,8 +307,8 @@ async function init(): Promise<void> {
       openaiApiKey: getEl<HTMLInputElement>('openai-api-key').value.trim(),
       openaiBaseUrl: getEl<HTMLInputElement>('openai-base').value.trim() || DEFAULT_SETTINGS.openaiBaseUrl,
       openaiModel: getEl<HTMLInputElement>('openai-model').value.trim() || DEFAULT_SETTINGS.openaiModel,
-      targetLang: getEl<HTMLInputElement>('target-lang').value.trim() || DEFAULT_SETTINGS.targetLang,
-      nativeLang: getEl<HTMLInputElement>('native-lang').value.trim() || DEFAULT_SETTINGS.nativeLang,
+      targetLang: SupportedLanguageSchema.parse(getEl<HTMLSelectElement>('target-lang').value),
+      nativeLang: SupportedLanguageSchema.parse(getEl<HTMLSelectElement>('native-lang').value),
       cefrLevel: CefrLevelSchema.parse(getEl<HTMLSelectElement>('cefr-level').value),
       revealMode: RevealModeSchema.parse(getEl<HTMLSelectElement>('reveal-mode').value),
       youtubeButtonEnabled: getEl<HTMLInputElement>('yt-btn-enabled').checked,
@@ -302,11 +320,17 @@ async function init(): Promise<void> {
       return;
     }
 
-    if (isExtensionEnv) {
+    populateLanguageSelect(getEl<HTMLSelectElement>('target-lang'));
+  populateLanguageSelect(getEl<HTMLSelectElement>('native-lang'));
+
+  if (isExtensionEnv) {
       await sendBg({ kind: 'SAVE_SETTINGS', settings: candidate.data });
     }
     showStatus(statusEl, 'Settings saved locally.');
   });
+
+  populateLanguageSelect(getEl<HTMLSelectElement>('target-lang'));
+  populateLanguageSelect(getEl<HTMLSelectElement>('native-lang'));
 
   if (isExtensionEnv) {
     const [settings, cards] = await Promise.all([

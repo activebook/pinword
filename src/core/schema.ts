@@ -90,6 +90,21 @@ export const RevealModeSchema = z.enum([
 ]);
 export type RevealMode = z.infer<typeof RevealModeSchema>;
 
+export const SUPPORTED_LANGUAGES = [
+  'English',
+  'Simplified Chinese',
+  'Traditional Chinese',
+  'Japanese',
+  'Korean',
+  'Spanish',
+  'French',
+  'German',
+  'Italian',
+  'Portuguese',
+] as const;
+export const SupportedLanguageSchema = z.enum(SUPPORTED_LANGUAGES);
+export type SupportedLanguage = z.infer<typeof SupportedLanguageSchema>;
+
 export const ExtensionSettingsSchema = z.object({
   provider: ProviderKindSchema.default('gemini'),
   geminiApiKey: z.string().default(''),
@@ -98,8 +113,8 @@ export const ExtensionSettingsSchema = z.object({
   openaiApiKey: z.string().default(''),
   openaiBaseUrl: z.string().min(1).default('https://api.openai.com/v1'),
   openaiModel: z.string().min(1).default('gpt-4o-mini'),
-  targetLang: z.string().min(1).default('English'),
-  nativeLang: z.string().min(1).default('Simplified Chinese'),
+  targetLang: SupportedLanguageSchema.default('English'),
+  nativeLang: SupportedLanguageSchema.default('Simplified Chinese'),
   cefrLevel: CefrLevelSchema.default('B1'),
   revealMode: RevealModeSchema.default('attention_aware'),
   maxItems: z.number().int().min(3).max(12).default(8),
@@ -144,6 +159,13 @@ export function parseSettingsWithMigration(raw: unknown): ExtensionSettings {
     }
   }
   delete migrated.apiKey;
+
+  if (!SupportedLanguageSchema.safeParse(migrated.targetLang).success) {
+    delete migrated.targetLang;
+  }
+  if (!SupportedLanguageSchema.safeParse(migrated.nativeLang).success) {
+    delete migrated.nativeLang;
+  }
 
   const parsed = ExtensionSettingsSchema.safeParse(migrated);
   return parsed.success ? parsed.data : DEFAULT_SETTINGS;
