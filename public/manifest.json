@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Pinword — Visual Scene Vocabulary",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Pin vocabulary words onto real-world images, screenshots, and video frames using your own VLM API key.",
   "permissions": ["contextMenus", "activeTab", "storage", "scripting"],
   "host_permissions": ["https://*/*", "http://*/*"],
