@@ -1,38 +1,74 @@
-# Pinword
+<div align="center">
+  <img src="public/icons/icon128.png" width="84" height="84" alt="Pinword icon" />
+  <h1>Pinword</h1>
+  <p><strong>Learn real-world vocabulary right where you see it.</strong></p>
+  <p>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT" /></a>
+    <img src="https://img.shields.io/badge/Chrome-Extension-4285F4.svg" alt="Chrome Extension" />
+    <img src="https://img.shields.io/badge/privacy-local--first-22c55e.svg" alt="Local-First" />
+  </p>
+</div>
 
-**Pinword** is a local-first Chrome extension (Manifest V3) that turns web images, news photographs, screenshots, and paused HTML5/YouTube video frames into interactive, pinned vocabulary cards tailored to your target language and CEFR level.
+Pinword turns any photo, news image, screenshot, local picture, or paused video frame into an interactive vocabulary scene. No accounts, no subscriptions, and no cloud backend—just bring your own Gemini or OpenAI-compatible API key.
 
-## Features
+---
 
-- **Right-click image or video capture:** Works on standard `<img>` elements, overlaid news photos, CSS backgrounds, HTML5 `<video>`, and YouTube (control-bar pin button, hotkey, or double right-click).
-- **Area selection tool:** Drag a rectangle around any region on screen with `Alt+Shift+L` or the context menu.
-- **Frameless floating overlay:** Non-blocking corner status pill with attention-aware reveal over a softly dimmed webpage—clean dots on the photo, surrounding word pills, flat inline translation strip, and a compact bottom word dock.
-- **Interactive learning:** Collision-free vocabulary pins, hover bounding boxes, `speechSynthesis` pronunciation, Quiz Mode (`?` masks), CEFR level switcher, and contextual example sentences.
-- **Local-first & BYOK:** Bring your own Gemini or OpenAI-compatible API key. Settings and saved flashcards stay locally in your browser with idempotent JSON backup/restore and Anki TSV export.
-- **Zero-key starter scene:** Seeds an illustrated café scene at the bottom (oldest) of **History** on first run so you can open and explore immediately (and delete it anytime).
+## Highlights
 
-## Build & Install (Unpacked)
+- **Learn from anything on screen:** Pin words on web images, YouTube and HTML5 videos, selected screen regions, or local images from your computer.
+- **Tailored to your level:** Choose from 10 languages and calibrate vocabulary, examples, and scene summaries from `A1` through `C2`, with adjustable word counts (`3`–`12`).
+- **Stay in flow:** A quiet corner pill notifies you when your words are ready, while YouTube playback pauses on capture and resumes only if Pinword paused it.
+- **Effortless study controls:** Hover any pin or label to preview its definition, click to save or remove it, hover a label to hear pronunciation, or switch to Quiz Mode to test yourself.
+- **Private & portable:** Your history, saved words, and API keys stay on your device, with one-click JSON backup/restore and Anki TSV export.
+- **Try it with no API key:** A sample café scene is included in **History** on first run so you can explore right away.
 
+## Install in Chrome
+
+### From a Release
+1. Download and unzip the latest release package from GitHub Releases.
+2. Open `chrome://extensions` and turn on **Developer mode**.
+3. Click **Load unpacked** and select the extracted folder.
+
+### From Source
 1. Install dependencies and build:
    ```bash
-   npm install
-   npm run build
+   npm install && npm run build
    ```
-2. Open `chrome://extensions` in Google Chrome.
-3. Enable **Developer mode** (top-right).
-4. Click **Load unpacked** and select the `dist/` folder inside this repository.
+2. Open `chrome://extensions` and turn on **Developer mode**.
+3. Click **Load unpacked** and select the `dist/` folder.
 
-## Quick Usage
+## Quick Setup
 
-- Click the **Pinword** toolbar icon → **History** → click the starter café scene to explore immediately.
-- Open **Settings** in the popup to paste a Gemini or OpenAI-compatible API key and pick your target language, native language, and CEFR level (`A1`–`C2`).
-- Right-click anywhere on an image, video, or page → **Pin vocabulary from this image** (single top-level context menu item; detects images, overlays, videos, or falls back to region drag).
-- On YouTube, click the pin icon in the player control bar or press `Alt+Shift+V` (`⌥⇧V` on macOS).
-- Press `Alt+Shift+L` (`⌥⇧L` on macOS) or click **Select Area** in the popup to drag-select any screen region.
-- Use the Sun/Moon toggle in the popup header (or **Settings → Appearance**) to switch between **Dark**, **Light**, and **System** themes.
+1. Click the **Pinword** toolbar icon and open **Settings**.
+2. Paste your API key (Gemini or any OpenAI-compatible endpoint).
+3. Pick your **Target Language**, **Native Language**, **Default Level** (`A1`–`C2`), and preferred **Appearance** (`System`, `Dark`, or `Light`). Changes save automatically.
 
-## Development
+## Everyday Usage & Shortcuts
 
-```bash
-npm run verify   # runs typecheck, Vitest unit tests, Vite build, and doc checks
-```
+| Action | How |
+| :--- | :--- |
+| Pin a web image | Right-click any image → **Pin vocabulary from this image** |
+| Pin a YouTube frame | Click the Pinword emblem in the player bar, press `Alt+Shift+V` (`⌥⇧V` on macOS), or double right-click the video |
+| Select any area | Click **Select Area** in the popup or press `Alt+Shift+L` (`⌥⇧L` on macOS) |
+| Upload a local image | Click **Upload Image** in the popup header and pick an image file |
+
+While a scene is open:
+
+| Control | Behavior |
+| :--- | :--- |
+| Hover pin / label | Preview word, translation, and example sentence |
+| Click pin / label | Save or remove word *(first click reveals in Quiz Mode)* |
+| Hover rail label | Reveal the quick Listen button |
+| `←` / `→` | Step between pinned words |
+| `Space` | Pronounce the active word |
+| `S` | Save or remove the active word |
+| `Q` | Toggle Quiz Mode |
+| `Esc` | Close scene |
+
+## Documentation & Contributing
+
+Technical architecture, UX specifications, and contributor guidelines live in [ARCHITECTURE.md](ARCHITECTURE.md), [DESIGN.md](DESIGN.md), and [AGENTS.md](AGENTS.md).
+
+## License
+
+Released under the [MIT License](LICENSE).
