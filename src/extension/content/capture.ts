@@ -1,3 +1,4 @@
+import ytIconSvgRaw from '../../../public/icons/icon_youtube.svg?raw';
 import type { CropRect } from '../messages';
 
 export type VisualTarget =
@@ -329,6 +330,40 @@ export function startRegionSelection(): Promise<CropRect | null> {
 }
 
 const YT_BTN_ID = 'pinword-yt-pin-btn';
+let ytObserver: MutationObserver | null = null;
+
+function createYouTubeIconSvg(rawSvg: string): SVGSVGElement {
+  const viewBoxMatch = rawSvg.match(/viewBox="([^"]+)"/);
+  const viewBox = viewBoxMatch?.[1] ?? '0 0 396 455';
+
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', viewBox);
+  svg.setAttribute('height', '21');
+  svg.setAttribute('width', '18.3');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.style.cssText = 'display:block;pointer-events:none;';
+
+  const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+  group.setAttribute('fill', 'currentColor');
+  group.setAttribute('fill-rule', 'nonzero');
+
+  for (const match of rawSvg.matchAll(/<path[^>]*\sd="([^"]+)"/g)) {
+    const d = match[1];
+    if (!d) continue;
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', d);
+    group.append(path);
+  }
+
+  svg.append(group);
+  return svg;
+}
+
+export function unmountYouTubeControlButton(): void {
+  ytObserver?.disconnect();
+  ytObserver = null;
+  document.getElementById(YT_BTN_ID)?.remove();
+}
 
 export function mountYouTubeControlButton(onTrigger: () => void): void {
   if (!window.location.hostname.includes('youtube.com')) return;
@@ -343,28 +378,10 @@ export function mountYouTubeControlButton(onTrigger: () => void): void {
     btn.type = 'button';
     btn.title = 'Pinword: Pin vocabulary in this video frame (Alt+Shift+V)';
     btn.setAttribute('aria-label', 'Pin vocabulary in this video frame');
-    btn.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;vertical-align:top;';
+    btn.style.cssText =
+      'display:inline-flex;align-items:center;justify-content:center;vertical-align:top;color:inherit;';
 
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('width', '22');
-    svg.setAttribute('height', '22');
-    svg.setAttribute('fill', 'none');
-    svg.setAttribute('stroke', 'currentColor');
-    svg.setAttribute('stroke-width', '2');
-    svg.setAttribute('stroke-linecap', 'round');
-    svg.setAttribute('stroke-linejoin', 'round');
-
-    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    path.setAttribute('d', 'M12 21s7-5.6 7-11a7 7 0 1 0-14 0c0 5.4 7 11 7 11z');
-    const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    dot.setAttribute('cx', '12');
-    dot.setAttribute('cy', '10');
-    dot.setAttribute('r', '2.5');
-    dot.setAttribute('fill', '#f59e0b');
-    dot.setAttribute('stroke', 'none');
-    svg.append(path, dot);
-    btn.append(svg);
+    btn.append(createYouTubeIconSvg(ytIconSvgRaw));
 
     btn.addEventListener('click', (event) => {
       event.preventDefault();
@@ -376,6 +393,8 @@ export function mountYouTubeControlButton(onTrigger: () => void): void {
   };
 
   ensureButton();
-  const observer = new MutationObserver(() => ensureButton());
-  observer.observe(document.body, { childList: true, subtree: true });
+  if (!ytObserver) {
+    ytObserver = new MutationObserver(() => ensureButton());
+    ytObserver.observe(document.body, { childList: true, subtree: true });
+  }
 }

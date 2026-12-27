@@ -13,7 +13,7 @@
         <span>Pinword</span>
       </div>
       <div class="hdr-actions">
-        <button id="btn-theme-toggle" class="btn-icon" type="button" title="Toggle light/dark mode" aria-label="Toggle light/dark mode"></button>
+        <button id="btn-upload" class="btn btn-secondary" type="button">Upload Image</button>
         <button id="btn-region" class="btn btn-secondary btn-shortcut" type="button">
           <span>Select Area</span>
           <kbd id="kbd-region" class="kbd-chip">⌥⇧L</kbd>
@@ -99,7 +99,7 @@
             </div>
             <div class="field">
               <label for="gemini-model">Gemini Model</label>
-              <input id="gemini-model" type="text" placeholder="gemini-2.5-flash" />
+              <input id="gemini-model" type="text" placeholder="gemini-flash-latest" />
             </div>
           </div>
 
@@ -117,8 +117,19 @@
             </div>
             <div class="field">
               <label for="openai-model">Model</label>
-              <input id="openai-model" type="text" placeholder="gpt-4o-mini" />
+              <input id="openai-model" type="text" placeholder="gpt-6-luna" />
             </div>
+          </div>
+
+          <div class="field">
+            <label for="thinking-effort">Thinking Effort</label>
+            <select id="thinking-effort">
+              <option value="default">Default (Provider)</option>
+              <option value="minimal">Minimal / Off</option>
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+            </select>
           </div>
 
           <div class="grid-2">
@@ -154,13 +165,30 @@
             </div>
           </div>
 
-          <div class="field">
-            <label for="theme-mode">Appearance</label>
-            <select id="theme-mode">
-              <option value="dark">Dark</option>
-              <option value="light">Light</option>
-              <option value="system">System</option>
-            </select>
+          <div class="grid-2">
+            <div class="field">
+              <label for="max-items">Max Words</label>
+              <select id="max-items">
+                <option value="3">3</option>
+                <option value="4">4</option>
+                <option value="5">5</option>
+                <option value="6">6</option>
+                <option value="7">7</option>
+                <option value="8">8</option>
+                <option value="9">9</option>
+                <option value="10">10</option>
+                <option value="11">11</option>
+                <option value="12">12</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="theme-mode">Appearance</label>
+              <select id="theme-mode">
+                <option value="dark">Dark</option>
+                <option value="light">Light</option>
+                <option value="system">System</option>
+              </select>
+            </div>
           </div>
 
           <label class="checkbox-row">

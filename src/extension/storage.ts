@@ -104,6 +104,14 @@ function reqToPromise<T>(req: IDBRequest<T>): Promise<T> {
   });
 }
 
+function txComplete(tx: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error('IndexedDB transaction failed'));
+    tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'));
+  });
+}
+
 export async function getCachedAnalysis(key: string): Promise<SceneAnalysis | null> {
   const db = await openDb();
   try {
@@ -129,7 +137,7 @@ export async function putCachedAnalysis(key: string, analysis: SceneAnalysis): P
       analysis,
       savedAt: Date.now(),
     };
-    await reqToPromise(store.put(entry));
+    store.put(entry);
 
     const all: unknown[] = await reqToPromise(store.getAll());
     if (all.length > MAX_CACHE_ENTRIES) {
@@ -146,9 +154,10 @@ export async function putCachedAnalysis(key: string, analysis: SceneAnalysis): P
         .sort((a, b) => a.savedAt - b.savedAt);
       const toEvict = sorted.slice(0, sorted.length - MAX_CACHE_ENTRIES);
       for (const old of toEvict) {
-        await reqToPromise(store.delete(old.key));
+        store.delete(old.key);
       }
     }
+    await txComplete(tx);
   } finally {
     db.close();
   }
@@ -200,7 +209,7 @@ export async function saveSceneToHistory(input: {
       updatedAt: meta.updatedAt,
     };
 
-    await reqToPromise(store.put(record));
+    store.put(record);
 
     const allRows: unknown[] = await reqToPromise(store.getAll());
     const evictionCandidates = allRows.flatMap((row) => {
@@ -217,8 +226,9 @@ export async function saveSceneToHistory(input: {
     });
     const toEvict = selectHistoryEvictionIds(evictionCandidates, MAX_HISTORY_ENTRIES);
     for (const evictId of toEvict) {
-      await reqToPromise(store.delete(evictId));
+      store.delete(evictId);
     }
+    await txComplete(tx);
 
     return meta.starred;
   } finally {
@@ -258,8 +268,9 @@ export async function ensureDefaultSampleInHistory(): Promise<void> {
         thumbnailBlob: svgBlob,
         updatedAt: meta.updatedAt,
       };
-      await reqToPromise(store.put(record));
+      store.put(record);
     }
+    await txComplete(tx);
   } finally {
     db.close();
   }
@@ -345,7 +356,8 @@ export async function deleteHistoryScene(imageHash: string): Promise<void> {
   const db = await openDb();
   try {
     const tx = db.transaction(STORE_HISTORY, 'readwrite');
-    await reqToPromise(tx.objectStore(STORE_HISTORY).delete(imageHash));
+    tx.objectStore(STORE_HISTORY).delete(imageHash);
+    await txComplete(tx);
   } finally {
     db.close();
   }
@@ -358,8 +370,9 @@ export async function deleteHistoryScenes(imageHashes: readonly string[]): Promi
     const tx = db.transaction(STORE_HISTORY, 'readwrite');
     const store = tx.objectStore(STORE_HISTORY);
     for (const hash of imageHashes) {
-      await reqToPromise(store.delete(hash));
+      store.delete(hash);
     }
+    await txComplete(tx);
     return imageHashes.length;
   } finally {
     db.close();
@@ -419,7 +432,8 @@ export async function putSavedCard(card: SavedCard): Promise<void> {
   const db = await openDb();
   try {
     const tx = db.transaction(STORE_CARDS, 'readwrite');
-    await reqToPromise(tx.objectStore(STORE_CARDS).put(validated));
+    tx.objectStore(STORE_CARDS).put(validated);
+    await txComplete(tx);
   } finally {
     db.close();
   }
@@ -429,7 +443,8 @@ export async function deleteSavedCard(cardId: string): Promise<void> {
   const db = await openDb();
   try {
     const tx = db.transaction(STORE_CARDS, 'readwrite');
-    await reqToPromise(tx.objectStore(STORE_CARDS).delete(cardId));
+    tx.objectStore(STORE_CARDS).delete(cardId);
+    await txComplete(tx);
   } finally {
     db.close();
   }
@@ -442,8 +457,9 @@ export async function deleteSavedCards(cardIds: readonly string[]): Promise<numb
     const tx = db.transaction(STORE_CARDS, 'readwrite');
     const store = tx.objectStore(STORE_CARDS);
     for (const id of cardIds) {
-      await reqToPromise(store.delete(id));
+      store.delete(id);
     }
+    await txComplete(tx);
     return cardIds.length;
   } finally {
     db.close();
@@ -460,8 +476,9 @@ export async function mergeIntoSavedCards(
     const tx = db.transaction(STORE_CARDS, 'readwrite');
     const store = tx.objectStore(STORE_CARDS);
     for (const card of result.merged) {
-      await reqToPromise(store.put(card));
+      store.put(card);
     }
+    await txComplete(tx);
   } finally {
     db.close();
   }

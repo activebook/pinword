@@ -116,11 +116,12 @@ button, input, select {
 }
 
 .btn {
-  padding: 7px 12px;
+  padding: 6px 10px;
   border-radius: 9px;
   border: 1px solid transparent;
   font-size: 12px;
   font-weight: 700;
+  white-space: nowrap;
   cursor: pointer;
   transition: opacity 120ms ease, background 120ms ease;
 }

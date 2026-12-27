@@ -9,6 +9,7 @@ import {
   SUPPORTED_LANGUAGES,
   SupportedLanguageSchema,
   ThemeModeSchema,
+  ThinkingEffortSchema,
   type ExtensionSettings,
   type SavedCard,
   type ThemeMode,
@@ -16,9 +17,7 @@ import {
 import {
   createCheckIcon,
   createCloseIcon,
-  createMoonIcon,
   createSpeakerIcon,
-  createSunIcon,
   createTrashIcon,
 } from '../icons';
 import { getShortcutLabels, resolveTheme } from '../theme';
@@ -313,7 +312,12 @@ function renderHistory(items: SceneHistorySummary[], stats?: HistoryStorageStats
     meta.className = 'history-meta';
     const when = formatHistoryWhen(item);
     const variantsNote = item.variantCount > 1 ? ` · ${item.variantCount} lvls` : '';
-    const domainPart = when === 'Sample' ? 'Built-in sample' : formatDomain(item.sourceUrl);
+    const domainPart =
+      when === 'Sample'
+        ? 'Built-in sample'
+        : item.sourceUrl === 'pinword://local-image'
+          ? 'Local image'
+          : formatDomain(item.sourceUrl);
     meta.textContent = `${domainPart} · ${item.pinCount} pins${variantsNote} · ${when}`;
 
     content.append(head, summary, meta);
@@ -532,10 +536,17 @@ function renderDeck(cards: SavedCard[]): void {
         onConfirm: async () => {
           confirmingDeckId = null;
           if (isExtensionEnv) {
-            await sendBg({ kind: 'DELETE_CARD', cardId: card.id });
-            renderDeck(await sendBg<SavedCard[]>({ kind: 'LIST_CARDS' }));
+            try {
+              await sendBg({ kind: 'DELETE_CARD', cardId: card.id });
+              renderDeck(await sendBg<SavedCard[]>({ kind: 'LIST_CARDS' }));
+              showStatus(getEl('deck-status'), `Removed "${card.term}".`);
+            } catch {
+              showStatus(getEl('deck-status'), `Could not remove "${card.term}".`, true);
+              renderDeck(cachedCards);
+            }
           } else {
             renderDeck(cachedCards.filter((c) => c.id !== card.id));
+            showStatus(getEl('deck-status'), `Removed "${card.term}".`);
           }
         },
       });
@@ -549,10 +560,6 @@ function renderDeck(cards: SavedCard[]): void {
 function applyTheme(mode: ThemeMode): void {
   const resolved = resolveTheme(mode);
   document.documentElement.dataset.theme = resolved;
-  const toggleBtn = getEl('btn-theme-toggle');
-  toggleBtn.replaceChildren(resolved === 'dark' ? createSunIcon(14) : createMoonIcon(14));
-  toggleBtn.title = resolved === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
-  toggleBtn.setAttribute('aria-label', toggleBtn.title);
 }
 
 function applyProviderVisibility(): void {
@@ -581,10 +588,12 @@ function fillSettingsForm(settings: ExtensionSettings): void {
   getEl<HTMLInputElement>('openai-api-key').value = settings.openaiApiKey;
   getEl<HTMLInputElement>('openai-base').value = settings.openaiBaseUrl;
   getEl<HTMLInputElement>('openai-model').value = settings.openaiModel;
+  getEl<HTMLSelectElement>('thinking-effort').value = settings.thinkingEffort;
   getEl<HTMLSelectElement>('target-lang').value = settings.targetLang;
   getEl<HTMLSelectElement>('native-lang').value = settings.nativeLang;
   getEl<HTMLSelectElement>('cefr-level').value = settings.cefrLevel;
   getEl<HTMLSelectElement>('reveal-mode').value = settings.revealMode;
+  getEl<HTMLSelectElement>('max-items').value = String(settings.maxItems);
   getEl<HTMLSelectElement>('theme-mode').value = settings.theme;
   getEl<HTMLInputElement>('yt-btn-enabled').checked = settings.youtubeButtonEnabled;
   getEl<HTMLInputElement>('save-history-enabled').checked = settings.saveHistory;
@@ -667,6 +676,7 @@ async function init(): Promise<void> {
       openaiApiKey: getEl<HTMLInputElement>('openai-api-key').value.trim(),
       openaiBaseUrl: getEl<HTMLInputElement>('openai-base').value.trim() || DEFAULT_SETTINGS.openaiBaseUrl,
       openaiModel: getEl<HTMLInputElement>('openai-model').value.trim() || DEFAULT_SETTINGS.openaiModel,
+      thinkingEffort: ThinkingEffortSchema.parse(getEl<HTMLSelectElement>('thinking-effort').value),
       targetLang: SupportedLanguageSchema.parse(getEl<HTMLSelectElement>('target-lang').value),
       nativeLang: SupportedLanguageSchema.parse(getEl<HTMLSelectElement>('native-lang').value),
       cefrLevel: CefrLevelSchema.parse(getEl<HTMLSelectElement>('cefr-level').value),
@@ -674,7 +684,7 @@ async function init(): Promise<void> {
       youtubeButtonEnabled: getEl<HTMLInputElement>('yt-btn-enabled').checked,
       saveHistory: getEl<HTMLInputElement>('save-history-enabled').checked,
       theme: ThemeModeSchema.parse(getEl<HTMLSelectElement>('theme-mode').value),
-      maxItems: cachedSettings.maxItems,
+      maxItems: Number(getEl<HTMLSelectElement>('max-items').value),
     });
     return candidate.success ? candidate.data : null;
   };
@@ -713,12 +723,15 @@ async function init(): Promise<void> {
     }
   };
 
-  getEl('btn-region').addEventListener('click', () => void triggerRegionInActiveTab());
-  getEl('btn-theme-toggle').addEventListener('click', async () => {
-    const nextTheme: ThemeMode = resolveTheme(cachedSettings.theme) === 'dark' ? 'light' : 'dark';
-    getEl<HTMLSelectElement>('theme-mode').value = nextTheme;
-    await persistSettingsNow(panelSettings.classList.contains('is-active'));
+  getEl('btn-upload').addEventListener('click', () => {
+    if (!isExtensionEnv) {
+      window.open('./viewer.html?mode=upload', '_blank');
+      return;
+    }
+    void chrome.tabs.create({ url: chrome.runtime.getURL('viewer.html?mode=upload') });
+    window.close();
   });
+  getEl('btn-region').addEventListener('click', () => void triggerRegionInActiveTab());
   getEl('provider').addEventListener('change', () => {
     applyProviderVisibility();
     void persistSettingsNow(true);
@@ -727,10 +740,12 @@ async function init(): Promise<void> {
     void persistSettingsNow(true);
   });
   for (const id of [
+    'thinking-effort',
     'target-lang',
     'native-lang',
     'cefr-level',
     'reveal-mode',
+    'max-items',
     'yt-btn-enabled',
     'save-history-enabled',
   ]) {
@@ -828,11 +843,15 @@ async function init(): Promise<void> {
       showStatus(getEl('deck-status'), `Deleted ${ids.length} word(s).`);
       return;
     }
-    const removed = await sendBg<number>({ kind: 'DELETE_CARDS', cardIds: ids });
-    deckClearMode = false;
-    selectedDeckIds.clear();
-    renderDeck(await sendBg<SavedCard[]>({ kind: 'LIST_CARDS' }));
-    showStatus(getEl('deck-status'), `Deleted ${removed} word(s).`);
+    try {
+      const removed = await sendBg<number>({ kind: 'DELETE_CARDS', cardIds: ids });
+      deckClearMode = false;
+      selectedDeckIds.clear();
+      renderDeck(await sendBg<SavedCard[]>({ kind: 'LIST_CARDS' }));
+      showStatus(getEl('deck-status'), `Deleted ${removed} word(s).`);
+    } catch {
+      showStatus(getEl('deck-status'), 'Could not delete selected words.', true);
+    }
   });
 
   const bindKeyToggle = (inputId: string, btnId: string) => {

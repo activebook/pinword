@@ -21,7 +21,8 @@ import overlayStyles from './overlay.css?inline';
 
 export interface LightboxCallbacks {
   readonly onChangeLevel: (level: CefrLevel) => void;
-  readonly onSaveCard: (annotation: SceneAnnotation, payload: AnalyzeSuccessPayload) => Promise<boolean>;
+  readonly onSaveCard: (annotation: SceneAnnotation, payload: AnalyzeSuccessPayload) => Promise<string | null>;
+  readonly onRemoveCard: (cardId: string) => Promise<boolean>;
   readonly onClose: () => void;
 }
 
@@ -47,10 +48,11 @@ interface CanvasRefs {
   readonly saveBtn: HTMLButtonElement;
   readonly stepCount: HTMLSpanElement;
   readonly dotMap: Map<string, HTMLButtonElement>;
-  readonly calloutMap: Map<string, HTMLButtonElement>;
+  readonly calloutMap: Map<string, HTMLDivElement>;
   readonly calloutTextMap: Map<string, HTMLSpanElement>;
+  readonly overflowCalloutIds: Set<string>;
   readonly lineGroupMap: Map<string, SVGGElement>;
-  readonly trayCalloutMap: Map<string, HTMLButtonElement>;
+  readonly trayCalloutMap: Map<string, HTMLDivElement>;
   readonly trayTextMap: Map<string, HTMLSpanElement>;
   calloutData: SurroundingCallout[];
 }
@@ -136,7 +138,7 @@ export class PinwordOverlay {
   private quizMode = false;
   private briefOpen = false;
   private revealedIds = new Set<string>();
-  private savedIds = new Set<string>();
+  private savedCardIds = new Map<string, string>();
   private savingInFlight = false;
   private currentTheme: 'dark' | 'light' = 'dark';
   private currentCallbacks: LightboxCallbacks | null = null;
@@ -249,7 +251,11 @@ export class PinwordOverlay {
     root.append(pill);
   }
 
-  showReadyPill(payload: AnalyzeSuccessPayload, onOpen: () => void): void {
+  showReadyPill(
+    payload: AnalyzeSuccessPayload,
+    onOpen: () => void,
+    onDismiss?: () => void,
+  ): void {
     this.clearLayer();
     const root = this.ensureRoot();
 
@@ -290,7 +296,10 @@ export class PinwordOverlay {
     closeBtn.type = 'button';
     closeBtn.setAttribute('aria-label', 'Dismiss');
     closeBtn.textContent = '×';
-    closeBtn.addEventListener('click', () => this.dismiss());
+    closeBtn.addEventListener('click', () => {
+      onDismiss?.();
+      this.dismiss();
+    });
 
     pill.append(img, body, closeBtn);
     root.append(pill);
@@ -374,6 +383,7 @@ export class PinwordOverlay {
     payload: AnalyzeSuccessPayload,
     callbacks: LightboxCallbacks,
     initialQuizMode: boolean = false,
+    initialSavedCardIds?: ReadonlyMap<string, string>,
   ): void {
     this.clearLayer();
     this.activePayload = payload;
@@ -381,6 +391,7 @@ export class PinwordOverlay {
     this.quizMode = initialQuizMode;
     this.briefOpen = false;
     this.revealedIds.clear();
+    this.savedCardIds = new Map(initialSavedCardIds);
     this.savingInFlight = false;
     this.currentCallbacks = callbacks;
 
@@ -408,6 +419,12 @@ export class PinwordOverlay {
         event.preventDefault();
         event.stopPropagation();
         this.toggleQuizMode();
+      } else if (event.key === 's' || event.key === 'S') {
+        if (event.ctrlKey || event.metaKey || event.altKey) return;
+        if (event.target instanceof HTMLSelectElement || event.target instanceof HTMLInputElement) return;
+        event.preventDefault();
+        event.stopPropagation();
+        void this.toggleSaveActivePin();
       } else if (event.key === ' ') {
         if (event.target instanceof HTMLButtonElement || event.target instanceof HTMLSelectElement) return;
         event.preventDefault();
@@ -442,6 +459,47 @@ export class PinwordOverlay {
     this.quizMode = !this.quizMode;
     this.revealedIds.clear();
     this.syncAllState();
+  }
+
+  private handlePinClick(index: number): void {
+    if (!this.activePayload) return;
+    const target = this.activePayload.analysis.annotations[index];
+    if (!target) return;
+
+    this.activeIndex = index;
+    if (this.quizMode && !this.revealedIds.has(target.id)) {
+      this.revealedIds.add(target.id);
+      this.syncAllState();
+      return;
+    }
+
+    this.syncAllState();
+    void this.toggleSaveActivePin();
+  }
+
+  private async toggleSaveActivePin(): Promise<void> {
+    if (!this.activePayload || !this.currentCallbacks || this.savingInFlight) return;
+    const active = this.activePayload.analysis.annotations[this.activeIndex];
+    if (!active) return;
+
+    this.savingInFlight = true;
+    try {
+      const existingCardId = this.savedCardIds.get(active.id);
+      if (existingCardId) {
+        const removed = await this.currentCallbacks.onRemoveCard(existingCardId);
+        if (removed) {
+          this.savedCardIds.delete(active.id);
+        }
+      } else {
+        const savedCardId = await this.currentCallbacks.onSaveCard(active, this.activePayload);
+        if (savedCardId) {
+          this.savedCardIds.set(active.id, savedCardId);
+        }
+      }
+    } finally {
+      this.savingInFlight = false;
+      this.syncAllState();
+    }
   }
 
   private mountCanvasOnce(): void {
@@ -603,20 +661,11 @@ export class PinwordOverlay {
     const saveBtn = document.createElement('button');
     saveBtn.type = 'button';
     saveBtn.className = 'sl-save-btn';
-    saveBtn.title = 'Save word';
+    saveBtn.title = 'Save word (S)';
     saveBtn.setAttribute('aria-label', 'Save word');
     saveBtn.append(createBookmarkIcon(false, 15));
-    saveBtn.addEventListener('click', async () => {
-      if (!this.activePayload || this.savingInFlight) return;
-      const active = this.activePayload.analysis.annotations[this.activeIndex];
-      if (!active || this.savedIds.has(active.id)) return;
-      this.savingInFlight = true;
-      const ok = await callbacks.onSaveCard(active, this.activePayload);
-      this.savingInFlight = false;
-      if (ok) {
-        this.savedIds.add(active.id);
-      }
-      this.syncAllState();
+    saveBtn.addEventListener('click', () => {
+      void this.toggleSaveActivePin();
     });
 
     const stepper = document.createElement('div');
@@ -672,6 +721,7 @@ export class PinwordOverlay {
       dotMap: new Map(),
       calloutMap: new Map(),
       calloutTextMap: new Map(),
+      overflowCalloutIds: new Set(),
       lineGroupMap: new Map(),
       trayCalloutMap: new Map(),
       trayTextMap: new Map(),
@@ -743,6 +793,7 @@ export class PinwordOverlay {
     refs.dotMap.clear();
     refs.calloutMap.clear();
     refs.calloutTextMap.clear();
+    refs.overflowCalloutIds.clear();
     refs.lineGroupMap.clear();
     refs.trayCalloutMap.clear();
     refs.trayTextMap.clear();
@@ -762,7 +813,7 @@ export class PinwordOverlay {
       dot.textContent = String(item.index);
       dot.setAttribute('aria-label', `Pin ${item.index}`);
       dot.addEventListener('pointerenter', () => this.selectPin(listIdx, false));
-      dot.addEventListener('click', () => this.selectPin(listIdx, true));
+      dot.addEventListener('click', () => this.handlePinClick(listIdx));
       refs.dotsLayer.append(dot);
       refs.dotMap.set(ann.id, dot);
 
@@ -783,8 +834,9 @@ export class PinwordOverlay {
         refs.svgLayer.append(group);
         refs.lineGroupMap.set(ann.id, group);
 
-        const callout = document.createElement('button');
-        callout.type = 'button';
+        const callout = document.createElement('div');
+        callout.setAttribute('role', 'button');
+        callout.tabIndex = 0;
         callout.className = 'sl-callout';
         callout.style.left = `${item.calloutX}px`;
         callout.style.top = `${item.calloutY}px`;
@@ -801,21 +853,43 @@ export class PinwordOverlay {
         const savedDot = document.createElement('span');
         savedDot.className = 'sl-callout-saved';
 
-        callout.append(num, text, savedDot);
+        const speakBtn = document.createElement('button');
+        speakBtn.type = 'button';
+        speakBtn.className = 'sl-callout-speak';
+        speakBtn.title = 'Listen (Space)';
+        speakBtn.setAttribute('aria-label', `Listen to ${ann.term}`);
+        speakBtn.append(createSpeakerIcon(13));
+        speakBtn.addEventListener('click', (event) => {
+          event.stopPropagation();
+          speakText(ann.term);
+          speakBtn.blur();
+        });
+
+        callout.append(num, text, savedDot, speakBtn);
         callout.addEventListener('pointerenter', () => this.selectPin(listIdx, false));
-        callout.addEventListener('click', () => this.selectPin(listIdx, true));
+        callout.addEventListener('click', () => this.handlePinClick(listIdx));
+        callout.addEventListener('keydown', (event) => {
+          if (event.target !== callout) return;
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            event.stopPropagation();
+            this.handlePinClick(listIdx);
+          }
+        });
         refs.railsLayer.append(callout);
         refs.calloutMap.set(ann.id, callout);
         refs.calloutTextMap.set(ann.id, text);
-        // Set tooltip only when clamped text actually overflows
+        // Track overflow so tooltip appends full term when clamped
         requestAnimationFrame(() => {
           if (text.scrollHeight > text.clientHeight + 1) {
-            callout.title = ann.term;
+            refs.overflowCalloutIds.add(ann.id);
+            this.syncPinsVisualState();
           }
         });
       } else {
-        const chip = document.createElement('button');
-        chip.type = 'button';
+        const chip = document.createElement('div');
+        chip.setAttribute('role', 'button');
+        chip.tabIndex = 0;
         chip.className = 'sl-callout';
         const num = document.createElement('span');
         num.className = 'sl-callout-num';
@@ -826,7 +900,15 @@ export class PinwordOverlay {
         savedDot.className = 'sl-callout-saved';
         chip.append(num, text, savedDot);
         chip.addEventListener('pointerenter', () => this.selectPin(listIdx, false));
-        chip.addEventListener('click', () => this.selectPin(listIdx, true));
+        chip.addEventListener('click', () => this.handlePinClick(listIdx));
+        chip.addEventListener('keydown', (event) => {
+          if (event.target !== chip) return;
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            event.stopPropagation();
+            this.handlePinClick(listIdx);
+          }
+        });
         refs.tray.append(chip);
         refs.trayCalloutMap.set(ann.id, chip);
         refs.trayTextMap.set(ann.id, text);
@@ -874,10 +956,18 @@ export class PinwordOverlay {
     for (const ann of annotations) {
       const isActive = ann.id === active.id;
       const isHidden = this.quizMode && !this.revealedIds.has(ann.id);
-      const isSaved = this.savedIds.has(ann.id);
+      const isSaved = this.savedCardIds.has(ann.id);
+      const actionHint = isHidden
+        ? 'Click to reveal'
+        : isSaved
+          ? 'Click to remove saved word'
+          : 'Click to save word';
 
       const dot = refs.dotMap.get(ann.id);
-      if (dot) dot.classList.toggle('is-active', isActive);
+      if (dot) {
+        dot.classList.toggle('is-active', isActive);
+        dot.title = actionHint;
+      }
 
       const lineGroup = refs.lineGroupMap.get(ann.id);
       if (lineGroup) {
@@ -892,6 +982,11 @@ export class PinwordOverlay {
         callout.classList.toggle('is-quiz-hidden', isHidden);
         callout.classList.toggle('is-saved', isSaved);
         calloutText.textContent = isHidden ? '???' : ann.term;
+        callout.title = isHidden
+          ? 'Click to reveal'
+          : refs.overflowCalloutIds.has(ann.id)
+            ? `${ann.term} — ${isSaved ? 'Click to remove' : 'Click to save'}`
+            : actionHint;
       }
 
       const trayChip = refs.trayCalloutMap.get(ann.id);
@@ -901,6 +996,7 @@ export class PinwordOverlay {
         trayChip.classList.toggle('is-quiz-hidden', isHidden);
         trayChip.classList.toggle('is-saved', isSaved);
         trayText.textContent = isHidden ? '???' : ann.term;
+        trayChip.title = actionHint;
       }
     }
   }
@@ -994,10 +1090,10 @@ export class PinwordOverlay {
       refs.dockMain.append(wordRow, transRow, example);
     }
 
-    const isSaved = this.savedIds.has(active.id);
+    const isSaved = this.savedCardIds.has(active.id);
     refs.saveBtn.className = isSaved ? 'sl-save-btn is-saved' : 'sl-save-btn';
-    refs.saveBtn.title = isSaved ? 'Saved' : 'Save word';
-    refs.saveBtn.setAttribute('aria-label', isSaved ? 'Saved' : 'Save word');
+    refs.saveBtn.title = isSaved ? 'Remove saved word (S)' : 'Save word (S)';
+    refs.saveBtn.setAttribute('aria-label', isSaved ? 'Remove saved word' : 'Save word');
     refs.saveBtn.replaceChildren(createBookmarkIcon(isSaved, 15));
     refs.stepCount.textContent = `${this.activeIndex + 1}/${annotations.length}`;
   }

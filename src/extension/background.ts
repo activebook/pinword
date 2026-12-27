@@ -1,3 +1,4 @@
+import { semanticCardKey } from '../core/export';
 import { computeCacheKey, sha256Hex } from '../core/hash';
 import { err, ok, type CefrLevel, type SavedCard } from '../core/schema';
 import { analyzeSceneWithVlm } from '../core/vlm';
@@ -103,6 +104,7 @@ async function runAnalysisPipeline(params: {
     targetLang: settings.targetLang,
     nativeLang: settings.nativeLang,
     cefrLevel: settings.cefrLevel,
+    maxItems: settings.maxItems,
   });
 
   const cached = await getCachedAnalysis(cacheKey);
@@ -299,6 +301,17 @@ async function handleMessage(
     }
 
     case 'SAVE_CARD': {
+      const targetKey = semanticCardKey({
+        lemma: msg.annotation.lemma,
+        target_lang: msg.targetLang,
+        source_url: msg.sourceUrl,
+      });
+      const existing = (await listSavedCards()).find((c) => semanticCardKey(c) === targetKey);
+      if (existing) {
+        const resp: SaveCardResponse = ok(existing);
+        return resp;
+      }
+
       const thumbnail = await cropAnnotationThumbnail(msg.imageDataUrl, msg.annotation.box, 280);
       const cardId = `${msg.annotation.lemma.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString(36)}`;
       const card: SavedCard = {

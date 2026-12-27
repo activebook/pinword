@@ -1,6 +1,14 @@
 import { decideRevealAction } from '../../core/attention';
+import { matchSavedCardIds } from '../../core/export';
 import { SAMPLE_SCENE_ANALYSIS, SAMPLE_SCENE_DATA_URL } from '../../core/sampleScene';
-import { DEFAULT_SETTINGS, type CefrLevel, type ExtensionSettings, type SceneAnnotation } from '../../core/schema';
+import {
+  DEFAULT_SETTINGS,
+  type CefrLevel,
+  type ExtensionSettings,
+  type Result,
+  type SavedCard,
+  type SceneAnnotation,
+} from '../../core/schema';
 import type {
   AnalyzeResponse,
   AnalyzeSuccessPayload,
@@ -16,6 +24,7 @@ import {
   getLastContextPoint,
   mountYouTubeControlButton,
   startRegionSelection,
+  unmountYouTubeControlButton,
 } from './capture';
 import { resolveTheme } from '../theme';
 import { PinwordOverlay } from './overlay';
@@ -46,6 +55,34 @@ if (!win.__pinwordInitialized) {
     }
   }
 
+  function resumePausedVideo(): void {
+    if (pausedVideoForModal && pausedVideoForModal.paused) {
+      void pausedVideoForModal.play().catch(() => {});
+    }
+    pausedVideoForModal = null;
+  }
+
+  async function loadSavedCardMap(payload: AnalyzeSuccessPayload): Promise<Map<string, string>> {
+    try {
+      const cards = await sendToBg<SavedCard[]>({ kind: 'LIST_CARDS' });
+      return matchSavedCardIds(
+        {
+          annotations: payload.analysis.annotations,
+          targetLang: payload.targetLang,
+          sourceUrl: payload.sourceUrl,
+        },
+        Array.isArray(cards) ? cards : [],
+      );
+    } catch {
+      return new Map();
+    }
+  }
+
+  async function openLightboxWithSavedState(payload: AnalyzeSuccessPayload): Promise<void> {
+    const savedMap = await loadSavedCardMap(payload);
+    overlay.openLightbox(payload, makeLightboxCallbacks(() => {}), false, savedMap);
+  }
+
   function makeLightboxCallbacks(lastAction: () => void) {
     return {
       onChangeLevel: (level: CefrLevel) => {
@@ -63,16 +100,24 @@ if (!win.__pinwordInitialized) {
             sourceTitle: payload.sourceTitle,
             videoTimestampSec: payload.videoTimestampSec,
           });
+          return resp.kind === 'ok' ? resp.value.id : null;
+        } catch {
+          return null;
+        }
+      },
+      onRemoveCard: async (cardId: string) => {
+        try {
+          const resp = await sendToBg<Result<boolean, unknown>>({
+            kind: 'DELETE_CARD',
+            cardId,
+          });
           return resp.kind === 'ok';
         } catch {
           return false;
         }
       },
       onClose: () => {
-        if (pausedVideoForModal && pausedVideoForModal.paused) {
-          void pausedVideoForModal.play().catch(() => {});
-        }
-        pausedVideoForModal = null;
+        resumePausedVideo();
       },
     };
   }
@@ -86,7 +131,7 @@ if (!win.__pinwordInitialized) {
       // Bundled sample scene switches badge locally without consuming API calls
       const updated: AnalyzeSuccessPayload = { ...currentPayload, cefrLevel: level };
       currentPayload = updated;
-      overlay.openLightbox(updated, makeLightboxCallbacks(() => {}));
+      void openLightboxWithSavedState(updated);
       return;
     }
     void executeAnalysis(lastRequestBuilder(level), currentPayload.imageDataUrl);
@@ -105,7 +150,7 @@ if (!win.__pinwordInitialized) {
     };
     currentPayload = samplePayload;
     lastRequestBuilder = null;
-    overlay.openLightbox(samplePayload, makeLightboxCallbacks(() => {}));
+    void openLightboxWithSavedState(samplePayload);
   }
 
   async function executeAnalysis(
@@ -130,6 +175,7 @@ if (!win.__pinwordInitialized) {
       onCancel: () => {
         requestSeq += 1;
         document.removeEventListener('pointerdown', onDocClick, true);
+        resumePausedVideo();
       },
     });
 
@@ -145,7 +191,7 @@ if (!win.__pinwordInitialized) {
         {
           onRetry: () => void executeAnalysis(message, previewUrl, videoEl),
           onOpenSample: () => openSampleScene(),
-          onDismiss: () => {},
+          onDismiss: () => resumePausedVideo(),
         },
         previewUrl,
       );
@@ -161,7 +207,7 @@ if (!win.__pinwordInitialized) {
         {
           onRetry: () => void executeAnalysis(message, previewUrl, videoEl),
           onOpenSample: () => openSampleScene(),
-          onDismiss: () => {},
+          onDismiss: () => resumePausedVideo(),
         },
         previewUrl,
       );
@@ -179,21 +225,22 @@ if (!win.__pinwordInitialized) {
     });
 
     const openNow = () => {
-      if (videoEl && !videoEl.paused) {
+      if (videoEl && !videoEl.paused && !videoEl.ended) {
         videoEl.pause();
         pausedVideoForModal = videoEl;
       }
-      overlay.openLightbox(payload, makeLightboxCallbacks(() => {}));
+      void openLightboxWithSavedState(payload);
     };
 
     if (reveal === 'auto_open') {
       openNow();
     } else {
-      overlay.showReadyPill(payload, openNow);
+      overlay.showReadyPill(payload, openNow, () => resumePausedVideo());
     }
   }
 
   async function triggerRegionCapture(): Promise<void> {
+    pausedVideoForModal = null;
     const rect = await startRegionSelection();
     if (!rect) return;
 
@@ -216,6 +263,14 @@ if (!win.__pinwordInitialized) {
         { onOpenSample: () => openSampleScene(), onDismiss: () => {} },
       );
       return;
+    }
+
+    const wasPlaying = !video.paused && !video.ended;
+    if (wasPlaying) {
+      video.pause();
+      pausedVideoForModal = video;
+    } else {
+      pausedVideoForModal = null;
     }
 
     const extracted = extractVideoFrame(video, 1024);
@@ -261,6 +316,7 @@ if (!win.__pinwordInitialized) {
       return;
     }
 
+    pausedVideoForModal = null;
     const resolvedUrl = srcUrl ?? (target?.kind === 'image_url' ? target.url : undefined);
     const fallbackRect = target?.rect;
 
@@ -338,7 +394,7 @@ if (!win.__pinwordInitialized) {
           sourceTitle: reopened.sourceTitle,
           videoTimestampSec: reopened.videoTimestampSec,
         });
-        overlay.openLightbox(reopened, makeLightboxCallbacks(() => {}));
+        void openLightboxWithSavedState(reopened);
         break;
       }
       default: {
@@ -353,15 +409,20 @@ if (!win.__pinwordInitialized) {
   const applyCurrentTheme = () => {
     overlay.setTheme(resolveTheme(currentThemeMode));
   };
+  const syncYouTubeButton = (enabled: boolean) => {
+    if (enabled) {
+      mountYouTubeControlButton(() => {
+        void triggerVideoCapture();
+      });
+    } else {
+      unmountYouTubeControlButton();
+    }
+  };
 
   void getSettingsSafe().then((settings) => {
     currentThemeMode = settings.theme;
     applyCurrentTheme();
-    if (settings.youtubeButtonEnabled) {
-      mountYouTubeControlButton(() => {
-        void triggerVideoCapture();
-      });
-    }
+    syncYouTubeButton(settings.youtubeButtonEnabled);
   });
 
   chrome.storage?.onChanged.addListener((changes, area) => {
@@ -369,6 +430,7 @@ if (!win.__pinwordInitialized) {
     void getSettingsSafe().then((settings) => {
       currentThemeMode = settings.theme;
       applyCurrentTheme();
+      syncYouTubeButton(settings.youtubeButtonEnabled);
     });
   });
 
