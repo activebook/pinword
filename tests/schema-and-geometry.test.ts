@@ -6,7 +6,11 @@ import {
   solveLabelLayout,
   solveSurroundingCallouts,
 } from '../src/core/geometry';
-import { SAMPLE_SCENE_ANALYSIS } from '../src/core/sampleScene';
+import {
+  SAMPLE_SCENE_ANALYSIS,
+  SAMPLE_SCENE_NATIVE_LANG,
+  SAMPLE_SCENE_TARGET_LANG,
+} from '../src/core/sampleScene';
 import {
   ExportArchiveV1Schema,
   SceneAnalysisSchema,
@@ -155,7 +159,9 @@ describe('solveLabelLayout (AC-3)', () => {
     }
   });
 
-  it('passes bundled sample scene cleanly through filter and layout (AC-8)', () => {
+  it('passes bundled English→Spanish sample scene cleanly through filter and layout (AC-8)', () => {
+    expect(SAMPLE_SCENE_TARGET_LANG).toBe('English');
+    expect(SAMPLE_SCENE_NATIVE_LANG).toBe('Spanish');
     const filtered = filterAndDedupeAnnotations(SAMPLE_SCENE_ANALYSIS.annotations, { maxItems: 8 });
     expect(filtered).toHaveLength(7);
     const placed = solveLabelLayout(filtered, { canvasWidth: 720, canvasHeight: 450 });

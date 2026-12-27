@@ -1,5 +1,10 @@
 import { formatAnkiTsv, parseExportArchive, serializeExportArchive } from '../../core/export';
-import { SAMPLE_SCENE_ANALYSIS, SAMPLE_SCENE_DATA_URL } from '../../core/sampleScene';
+import {
+  SAMPLE_SCENE_ANALYSIS,
+  SAMPLE_SCENE_DATA_URL,
+  SAMPLE_SCENE_NATIVE_LANG,
+  SAMPLE_SCENE_TARGET_LANG,
+} from '../../core/sampleScene';
 import {
   CefrLevelSchema,
   DEFAULT_SETTINGS,
@@ -50,8 +55,8 @@ const PREVIEW_CARDS: SavedCard[] = SAMPLE_SCENE_ANALYSIS.annotations.slice(0, 3)
   native_translation: ann.native_translation,
   example_sentence: ann.example_sentence,
   category: ann.category,
-  target_lang: 'English',
-  native_lang: 'Simplified Chinese',
+  target_lang: SAMPLE_SCENE_TARGET_LANG,
+  native_lang: SAMPLE_SCENE_NATIVE_LANG,
   thumbnail_data_url: '',
   source_url: 'pinword://sample-cafe',
   source_title: 'Sample Café Counter',
@@ -65,8 +70,8 @@ const PREVIEW_HISTORY: SceneHistorySummary[] = [
     sourceUrl: 'pinword://sample-cafe',
     sourceTitle: 'Sample · Specialty Café Counter',
     cefrLevel: 'B1',
-    targetLang: 'English',
-    nativeLang: 'Simplified Chinese',
+    targetLang: SAMPLE_SCENE_TARGET_LANG,
+    nativeLang: SAMPLE_SCENE_NATIVE_LANG,
     pinCount: SAMPLE_SCENE_ANALYSIS.annotations.length,
     summaryTarget: SAMPLE_SCENE_ANALYSIS.scene.summary_target_lang,
     thumbnailDataUrl: SAMPLE_SCENE_DATA_URL,

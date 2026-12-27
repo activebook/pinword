@@ -1,6 +1,11 @@
 import { mergeSavedCards } from '../core/export';
 import { selectHistoryEvictionIds, upsertSceneHistoryMeta } from '../core/history';
-import { CAFE_SCENE_SVG, SAMPLE_SCENE_ANALYSIS } from '../core/sampleScene';
+import {
+  CAFE_SCENE_SVG,
+  SAMPLE_SCENE_ANALYSIS,
+  SAMPLE_SCENE_NATIVE_LANG,
+  SAMPLE_SCENE_TARGET_LANG,
+} from '../core/sampleScene';
 import {
   DEFAULT_SETTINGS,
   ExtensionSettingsSchema,
@@ -22,7 +27,8 @@ import type {
 } from './messages';
 
 const SETTINGS_STORAGE_KEY = 'pinwordSettingsV1';
-const SAMPLE_SEEDED_KEY = 'pinwordSampleSeededV1';
+const SAMPLE_SEEDED_LEGACY_KEY = 'pinwordSampleSeededV1';
+const SAMPLE_SEEDED_KEY = 'pinwordSampleSeededV2';
 const SAMPLE_HISTORY_HASH = 'sample-cafe-v1';
 const SAMPLE_TIMESTAMP = '1970-01-01T00:00:00.000Z';
 const DB_NAME = 'PinwordDB';
@@ -237,11 +243,13 @@ export async function saveSceneToHistory(input: {
 }
 
 export async function ensureDefaultSampleInHistory(): Promise<void> {
+  let hadLegacySeed = false;
   if (typeof chrome !== 'undefined' && chrome.storage?.local) {
-    const flag = await chrome.storage.local.get(SAMPLE_SEEDED_KEY);
-    if (flag[SAMPLE_SEEDED_KEY]) {
+    const flags = await chrome.storage.local.get([SAMPLE_SEEDED_KEY, SAMPLE_SEEDED_LEGACY_KEY]);
+    if (flags[SAMPLE_SEEDED_KEY]) {
       return;
     }
+    hadLegacySeed = Boolean(flags[SAMPLE_SEEDED_LEGACY_KEY]);
   }
 
   const db = await openDb();
@@ -249,14 +257,15 @@ export async function ensureDefaultSampleInHistory(): Promise<void> {
     const tx = db.transaction(STORE_HISTORY, 'readwrite');
     const store = tx.objectStore(STORE_HISTORY);
     const existingSample: unknown = await reqToPromise(store.get(SAMPLE_HISTORY_HASH));
-    if (!existingSample) {
+    // Seed fresh installs, or upgrade an existing sample in-place (never resurrect if deleted)
+    if (!existingSample && !hadLegacySeed || existingSample) {
       const svgBlob = new Blob([CAFE_SCENE_SVG], { type: 'image/svg+xml;charset=utf-8' });
       const meta = upsertSceneHistoryMeta(null, {
         imageHash: SAMPLE_HISTORY_HASH,
         analysis: SAMPLE_SCENE_ANALYSIS,
         cefrLevel: 'B1',
-        targetLang: 'English',
-        nativeLang: 'Simplified Chinese',
+        targetLang: SAMPLE_SCENE_TARGET_LANG,
+        nativeLang: SAMPLE_SCENE_NATIVE_LANG,
         sourceUrl: 'pinword://sample-cafe',
         sourceTitle: 'Sample · Specialty Café Counter',
         nowIso: SAMPLE_TIMESTAMP,

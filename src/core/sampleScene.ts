@@ -151,11 +151,16 @@ export const CAFE_SCENE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="
 
 export const SAMPLE_SCENE_DATA_URL = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(CAFE_SCENE_SVG)}`;
 
+export const SAMPLE_SCENE_TARGET_LANG = 'English' as const;
+export const SAMPLE_SCENE_NATIVE_LANG = 'Spanish' as const;
+
 export const SAMPLE_SCENE_ANALYSIS: SceneAnalysis = SceneAnalysisSchema.parse({
   schema_version: '1.0',
   scene: {
-    summary_target_lang: 'A warm specialty coffee bar lit by a brass pendant lamp, stocked for morning pour-over service.',
-    summary_native_lang: '一间由黄铜吊灯照亮的温馨精品咖啡吧台，已准备好清晨的手冲咖啡。',
+    summary_target_lang:
+      'A warm specialty coffee bar lit by a brass pendant lamp, stocked for morning pour-over service.',
+    summary_native_lang:
+      'Una acogedora barra de café de especialidad iluminada por una lámpara colgante de latón, lista para preparar café de filtro por la mañana.',
     detected_setting: 'specialty_cafe_counter',
   },
   annotations: [
@@ -167,8 +172,9 @@ export const SAMPLE_SCENE_ANALYSIS: SceneAnalysis = SceneAnalysisSchema.parse({
       part_of_speech: 'noun',
       cefr_level: 'B1',
       pronunciation_ipa: '/ɪˈsprɛsoʊ məˈʃiːn/',
-      native_translation: '意式浓缩咖啡机',
-      example_sentence: 'The barista flushed the stainless-steel espresso machine before pulling the first shot.',
+      native_translation: 'cafetera exprés',
+      example_sentence:
+        'The barista flushed the stainless-steel espresso machine before pulling the first shot.',
       category: 'object',
       pedagogical_priority: 0.96,
       confidence: 0.99,
@@ -181,8 +187,9 @@ export const SAMPLE_SCENE_ANALYSIS: SceneAnalysis = SceneAnalysisSchema.parse({
       part_of_speech: 'noun',
       cefr_level: 'C1',
       pronunciation_ipa: '/ˈɡuːsnɛk ˈkɛtəl/',
-      native_translation: '细口手冲壶',
-      example_sentence: 'A gooseneck kettle gives you pinpoint flow control when blooming fresh coffee grounds.',
+      native_translation: 'hervidor cuello de cisne',
+      example_sentence:
+        'A gooseneck kettle gives you pinpoint flow control when blooming fresh coffee grounds.',
       category: 'object',
       pedagogical_priority: 0.95,
       confidence: 0.98,
@@ -195,8 +202,9 @@ export const SAMPLE_SCENE_ANALYSIS: SceneAnalysis = SceneAnalysisSchema.parse({
       part_of_speech: 'noun',
       cefr_level: 'B1',
       pronunciation_ipa: '/səˈræmɪk mʌɡ/',
-      native_translation: '陶瓷马克杯',
-      example_sentence: 'Steam curled gently out of the two-tone ceramic mug beside the kettle.',
+      native_translation: 'taza de cerámica',
+      example_sentence:
+        'Steam curled gently out of the two-tone ceramic mug beside the kettle.',
       category: 'object',
       pedagogical_priority: 0.88,
       confidence: 0.97,
@@ -209,8 +217,9 @@ export const SAMPLE_SCENE_ANALYSIS: SceneAnalysis = SceneAnalysisSchema.parse({
       part_of_speech: 'noun',
       cefr_level: 'B2',
       pronunciation_ipa: '/ˈfleɪki krəˈsɑːnt/',
-      native_translation: '酥脆可颂',
-      example_sentence: 'A golden, flaky croissant rested on a white plate at the end of the counter.',
+      native_translation: 'cruasán hojaldrado',
+      example_sentence:
+        'A golden, flaky croissant rested on a white plate at the end of the counter.',
       category: 'object',
       pedagogical_priority: 0.91,
       confidence: 0.98,
@@ -223,8 +232,9 @@ export const SAMPLE_SCENE_ANALYSIS: SceneAnalysis = SceneAnalysisSchema.parse({
       part_of_speech: 'noun',
       cefr_level: 'B1',
       pronunciation_ipa: '/ˈtʃɔːkbɔːrd ˈmɛnjuː/',
-      native_translation: '黑板菜单',
-      example_sentence: 'Today’s roast prices are neatly listed on the framed chalkboard menu.',
+      native_translation: 'pizarra del menú',
+      example_sentence:
+        'Today’s roast prices are neatly listed on the framed chalkboard menu.',
       category: 'object',
       pedagogical_priority: 0.86,
       confidence: 0.97,
@@ -237,8 +247,9 @@ export const SAMPLE_SCENE_ANALYSIS: SceneAnalysis = SceneAnalysisSchema.parse({
       part_of_speech: 'noun',
       cefr_level: 'B2',
       pronunciation_ipa: '/bræs ˈpɛndənt læmp/',
-      native_translation: '黄铜吊灯',
-      example_sentence: 'The brass pendant lamp casts a soft amber pool directly over the wooden counter.',
+      native_translation: 'lámpara colgante de latón',
+      example_sentence:
+        'The brass pendant lamp casts a soft amber pool directly over the wooden counter.',
       category: 'material',
       pedagogical_priority: 0.9,
       confidence: 0.96,
@@ -251,8 +262,9 @@ export const SAMPLE_SCENE_ANALYSIS: SceneAnalysis = SceneAnalysisSchema.parse({
       part_of_speech: 'noun',
       cefr_level: 'B2',
       pronunciation_ipa: '/ˈpɒtɪd fɜːrn/',
-      native_translation: '盆栽蕨类植物',
-      example_sentence: 'A potted fern perched on the wooden shelf brightens the corner beside the window.',
+      native_translation: 'helecho en maceta',
+      example_sentence:
+        'A potted fern perched on the wooden shelf brightens the corner beside the window.',
       category: 'object',
       pedagogical_priority: 0.84,
       confidence: 0.96,

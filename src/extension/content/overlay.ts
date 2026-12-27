@@ -65,11 +65,26 @@ function formatTimestamp(sec: number): string {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
-function speakText(text: string): void {
+const SPEECH_LANG_MAP: Readonly<Record<string, string>> = {
+  English: 'en-US',
+  'Simplified Chinese': 'zh-CN',
+  'Traditional Chinese': 'zh-TW',
+  Japanese: 'ja-JP',
+  Korean: 'ko-KR',
+  Spanish: 'es-ES',
+  French: 'fr-FR',
+  German: 'de-DE',
+  Italian: 'it-IT',
+  Portuguese: 'pt-PT',
+};
+
+function speakText(text: string, lang?: string): void {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
   try {
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(text);
+    const mapped = lang ? SPEECH_LANG_MAP[lang] : undefined;
+    if (mapped) utter.lang = mapped;
     utter.rate = 0.94;
     window.speechSynthesis.speak(utter);
   } catch {
@@ -431,7 +446,7 @@ export class PinwordOverlay {
         event.stopPropagation();
         const active = this.activePayload.analysis.annotations[this.activeIndex];
         if (active && (!this.quizMode || this.revealedIds.has(active.id))) {
-          speakText(active.term);
+          speakText(active.term, this.activePayload.targetLang);
         }
       }
     };
@@ -605,7 +620,9 @@ export class PinwordOverlay {
     briefListenBtn.title = 'Listen to summary';
     briefListenBtn.setAttribute('aria-label', 'Listen to summary');
     briefListenBtn.append(createSpeakerIcon(14));
-    briefListenBtn.addEventListener('click', () => speakText(payload.analysis.scene.summary_target_lang));
+    briefListenBtn.addEventListener('click', () =>
+      speakText(payload.analysis.scene.summary_target_lang, payload.targetLang),
+    );
 
     inlineBody.append(inlineTextWrap, briefListenBtn);
     inlineInner.append(inlineBody);
@@ -861,7 +878,7 @@ export class PinwordOverlay {
         speakBtn.append(createSpeakerIcon(13));
         speakBtn.addEventListener('click', (event) => {
           event.stopPropagation();
-          speakText(ann.term);
+          speakText(ann.term, payload.targetLang);
           speakBtn.blur();
         });
 
@@ -1053,7 +1070,7 @@ export class PinwordOverlay {
       audioBtn.title = 'Listen (Space)';
       audioBtn.setAttribute('aria-label', 'Listen');
       audioBtn.append(createSpeakerIcon(14));
-      audioBtn.addEventListener('click', () => speakText(active.term));
+      audioBtn.addEventListener('click', () => speakText(active.term, payload.targetLang));
       wordRow.append(audioBtn);
 
       const transRow = document.createElement('div');

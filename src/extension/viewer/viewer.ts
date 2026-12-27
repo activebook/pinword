@@ -1,5 +1,10 @@
 import { matchSavedCardIds } from '../../core/export';
-import { SAMPLE_SCENE_ANALYSIS, SAMPLE_SCENE_DATA_URL } from '../../core/sampleScene';
+import {
+  SAMPLE_SCENE_ANALYSIS,
+  SAMPLE_SCENE_DATA_URL,
+  SAMPLE_SCENE_NATIVE_LANG,
+  SAMPLE_SCENE_TARGET_LANG,
+} from '../../core/sampleScene';
 import {
   DEFAULT_SETTINGS,
   type CefrLevel,
@@ -66,8 +71,8 @@ function openSampleScene(onReturn: () => void): void {
     analysis: SAMPLE_SCENE_ANALYSIS,
     imageDataUrl: SAMPLE_SCENE_DATA_URL,
     cefrLevel: 'B1',
-    targetLang: 'English',
-    nativeLang: 'Simplified Chinese',
+    targetLang: SAMPLE_SCENE_TARGET_LANG,
+    nativeLang: SAMPLE_SCENE_NATIVE_LANG,
     sourceUrl: 'pinword://sample-cafe',
     sourceTitle: 'Sample Specialty Café Counter',
     fromCache: true,
