@@ -11,6 +11,12 @@
 
 Pinword turns any photo, news image, screenshot, local picture, or paused video frame into an interactive vocabulary scene. No accounts, no subscriptions, and no cloud backend—just bring your own Gemini or OpenAI-compatible API key.
 
+## Showcase
+
+![Pinword English to Spanish café vocabulary showcase](docs/assets/showcase.png)
+
+*Built-in café sample scene (`B1`, English → Spanish) — hover any pin or label to preview, click to save/remove, or hover a rail label to hear pronunciation.*
+
 ---
 
 ## Highlights
