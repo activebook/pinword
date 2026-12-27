@@ -5,6 +5,7 @@ import {
   type ExportArchiveV1,
   type Result,
   type SavedCard,
+  type SceneAnnotation,
 } from './schema';
 
 export function serializeExportArchive(
@@ -40,12 +41,48 @@ export interface MergeResult {
   readonly skippedCount: number;
 }
 
-function semanticCardKey(card: SavedCard): string {
+export function semanticCardKey(input: {
+  readonly lemma: string;
+  readonly target_lang: string;
+  readonly source_url: string;
+}): string {
   return [
-    card.lemma.trim().toLowerCase(),
-    card.target_lang.trim().toLowerCase(),
-    card.source_url.trim().toLowerCase(),
+    input.lemma.trim().toLowerCase(),
+    input.target_lang.trim().toLowerCase(),
+    input.source_url.trim().toLowerCase(),
   ].join('|');
+}
+
+export function matchSavedCardIds(
+  input: {
+    readonly annotations: readonly SceneAnnotation[];
+    readonly targetLang: string;
+    readonly sourceUrl: string;
+  },
+  cards: readonly SavedCard[],
+): Map<string, string> {
+  const bySemanticKey = new Map<string, string>();
+  for (const card of cards) {
+    const key = semanticCardKey(card);
+    if (!bySemanticKey.has(key)) {
+      bySemanticKey.set(key, card.id);
+    }
+  }
+
+  const matched = new Map<string, string>();
+  for (const ann of input.annotations) {
+    const cardId = bySemanticKey.get(
+      semanticCardKey({
+        lemma: ann.lemma,
+        target_lang: input.targetLang,
+        source_url: input.sourceUrl,
+      }),
+    );
+    if (cardId) {
+      matched.set(ann.id, cardId);
+    }
+  }
+  return matched;
 }
 
 export function mergeSavedCards(

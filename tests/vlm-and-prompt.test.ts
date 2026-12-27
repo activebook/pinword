@@ -86,6 +86,21 @@ describe('prompt builder', () => {
     expect(prompt.userPrompt).toContain('C1');
     expect(prompt.userPrompt).toContain('blooming the coffee grounds');
   });
+
+  it('produces distinct pedagogical guidance for each individual CEFR level A1-C2', () => {
+    const levels = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const;
+    const prompts = levels.map(
+      (cefrLevel) =>
+        buildAnalysisPrompt({
+          targetLang: 'English',
+          nativeLang: 'Simplified Chinese',
+          cefrLevel,
+          maxItems: 8,
+          boxFormat: 'gemini_1000',
+        }).userPrompt,
+    );
+    expect(new Set(prompts).size).toBe(6);
+  });
 });
 
 describe('extractJsonObject', () => {
@@ -238,6 +253,111 @@ describe('parseSettingsWithMigration', () => {
     const fallback = parseSettingsWithMigration({ theme: 'neon', geminiApiKey: 'k3' });
     expect(fallback.theme).toBe('system');
     expect(fallback.geminiApiKey).toBe('k3');
+  });
+
+  it('uses updated default models and defaults thinkingEffort to default with safe fallback', () => {
+    expect(DEFAULT_SETTINGS.geminiModel).toBe('gemini-flash-latest');
+    expect(DEFAULT_SETTINGS.openaiModel).toBe('gpt-6-luna');
+    expect(DEFAULT_SETTINGS.thinkingEffort).toBe('default');
+    expect(parseSettingsWithMigration({ thinkingEffort: 'low' }).thinkingEffort).toBe('low');
+    expect(parseSettingsWithMigration({ thinkingEffort: 'turbo' }).thinkingEffort).toBe('default');
+  });
+});
+
+describe('thinking effort and reasoning model payloads', () => {
+  it('omits thinkingConfig on default and selects thinkingLevel vs thinkingBudget by model', async () => {
+    const captureBody = async (model: string, thinkingEffort: ExtensionSettings['thinkingEffort']) => {
+      let sent: Record<string, unknown> = {};
+      await analyzeSceneWithVlm(
+        SAMPLE_REQ,
+        {
+          ...DEFAULT_SETTINGS,
+          provider: 'gemini',
+          geminiApiKey: 'test-key',
+          geminiModel: model,
+          thinkingEffort,
+        },
+        async (_url, init) => {
+          sent = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+          return jsonResponse({
+            candidates: [{ content: { parts: [{ text: VALID_GEMINI_BODY }] } }],
+          });
+        },
+      );
+      return sent.generationConfig as Record<string, unknown>;
+    };
+
+    const defCfg = await captureBody('gemini-flash-latest', 'default');
+    expect(defCfg.thinkingConfig).toBeUndefined();
+
+    const latestLow = await captureBody('gemini-flash-latest', 'low');
+    expect(latestLow.thinkingConfig).toEqual({ thinkingLevel: 'low' });
+
+    const legacyMin = await captureBody('gemini-2.5-flash', 'minimal');
+    expect(legacyMin.thinkingConfig).toEqual({ thinkingBudget: 0 });
+  });
+
+  it('handles reasoning_effort and temperature safely for OpenAI reasoning vs non-reasoning models', async () => {
+    const captureBody = async (model: string, thinkingEffort: ExtensionSettings['thinkingEffort']) => {
+      let sent: Record<string, unknown> = {};
+      await analyzeSceneWithVlm(
+        SAMPLE_REQ,
+        {
+          ...DEFAULT_SETTINGS,
+          provider: 'openai_compatible',
+          openaiApiKey: 'test-key',
+          openaiModel: model,
+          thinkingEffort,
+        },
+        async (_url, init) => {
+          sent = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+          return jsonResponse({
+            choices: [{ message: { content: VALID_OPENAI_BODY } }],
+          });
+        },
+      );
+      return sent;
+    };
+
+    const lunaDef = await captureBody('gpt-6-luna', 'default');
+    expect(lunaDef.reasoning_effort).toBeUndefined();
+    expect(lunaDef.temperature).toBeUndefined();
+
+    const miniDef = await captureBody('gpt-4o-mini', 'default');
+    expect(miniDef.reasoning_effort).toBeUndefined();
+    expect(miniDef.temperature).toBe(0.2);
+
+    const lunaMin = await captureBody('gpt-6-luna', 'minimal');
+    expect(lunaMin.reasoning_effort).toBe('none');
+    expect(lunaMin.temperature).toBe(0.2);
+
+    const lunaHigh = await captureBody('gpt-6-luna', 'high');
+    expect(lunaHigh.reasoning_effort).toBe('high');
+    expect(lunaHigh.temperature).toBeUndefined();
+  });
+
+  it('skips thought: true parts when extracting Gemini JSON output', async () => {
+    const res = await analyzeSceneWithVlm(
+      SAMPLE_REQ,
+      { ...DEFAULT_SETTINGS, provider: 'gemini', geminiApiKey: 'test-key' },
+      async () =>
+        jsonResponse({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  { thought: true, text: 'Internal reasoning about the desk...' },
+                  { text: VALID_GEMINI_BODY },
+                ],
+              },
+            },
+          ],
+        }),
+    );
+    expect(res.kind).toBe('ok');
+    if (res.kind === 'ok') {
+      expect(res.value.annotations[0]?.term).toBe('mechanical keyboard');
+    }
   });
 });
 

@@ -19,14 +19,17 @@ export interface PromptPair {
 function levelGuidance(level: CefrLevel): string {
   switch (level) {
     case 'A1':
+      return 'Prioritize concrete everyday nouns, basic colors, and simple visible actions using high-frequency words. Write short present-tense example sentences (5-8 words) with no idioms.';
     case 'A2':
-      return 'Prioritize concrete everyday objects and clear, short example sentences using common high-frequency words.';
+      return 'Focus on everyday objects along with common descriptive modifiers, spatial relations, and routine actions or states. Use clear, simple example sentences with everyday collocations.';
     case 'B1':
+      return 'Select specific object terms, functional parts, common materials, and observable states (avoid generic filler like wall/floor/sky unless notable). Write natural everyday example sentences with practical collocations.';
     case 'B2':
-      return 'Blend distinctive objects with parts, materials, textures, and visible states (avoid boring filler like wall/floor/sky unless pedagogically notable).';
+      return 'Emphasize precise subcategories, textures, materials, phrasal expressions, and nuanced visible states or conditions. Write natural multi-clause example sentences incorporating idiomatic phrasing.';
     case 'C1':
+      return 'Favor domain-specific terminology, architectural or craftsmanship details, fixtures, precise modifiers, and sophisticated collocations rather than basic nouns. Write fluent, stylistically crisp example sentences.';
     case 'C2':
-      return 'Favor nuanced architectural details, craftsmanship terms, materials, fixtures, states/conditions, and precise collocations rather than basic nouns.';
+      return 'Prioritize specialist or rare nomenclature, subtle aesthetic or structural nuances, figurative phrasing, and native-level idiomatic precision. Write evocative, finely crafted example sentences.';
     default: {
       const _exhaustive: never = level;
       return _exhaustive;
@@ -67,8 +70,8 @@ export function buildAnalysisPrompt(input: PromptInput): PromptPair {
     '{',
     '  "schema_version": "1.0",',
     '  "scene": {',
-    '    "summary_target_lang": "One vivid, concise sentence in target language (at most 18 words).",',
-    '    "summary_native_lang": "Same concise sentence translated into learner native language.",',
+    '    "summary_target_lang": "1-2 vivid, natural sentences in target language (roughly 20-45 words) tailored to the learner\'s CEFR level.",',
+    '    "summary_native_lang": "Accurate, natural translation of the scene summary into learner native language.",',
     '    "detected_setting": "snake_case_setting"',
     '  },',
     '  "annotations": [',

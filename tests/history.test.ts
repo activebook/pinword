@@ -62,7 +62,7 @@ describe('scene history core helpers', () => {
     expect(selectHistoryEvictionIds(items, 1)).toEqual(['old_1', 'mid_2', 'new_3']);
   });
 
-  it('requests concise scene summaries (at most 18 words) in analysis prompt', () => {
+  it('requests CEFR-calibrated 1-2 sentence scene summaries in analysis prompt', () => {
     const prompt = buildAnalysisPrompt({
       targetLang: 'English',
       nativeLang: 'Japanese',
@@ -70,6 +70,8 @@ describe('scene history core helpers', () => {
       maxItems: 8,
       boxFormat: 'gemini_1000',
     });
-    expect(prompt.userPrompt).toContain('at most 18 words');
+    expect(prompt.userPrompt).toContain('1-2 vivid, natural sentences');
+    expect(prompt.userPrompt).toContain('roughly 20-45 words');
+    expect(prompt.userPrompt).toContain("learner's CEFR level");
   });
 });

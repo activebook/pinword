@@ -93,6 +93,9 @@ export type RevealMode = z.infer<typeof RevealModeSchema>;
 export const ThemeModeSchema = z.enum(['dark', 'light', 'system']);
 export type ThemeMode = z.infer<typeof ThemeModeSchema>;
 
+export const ThinkingEffortSchema = z.enum(['default', 'minimal', 'low', 'medium', 'high']);
+export type ThinkingEffort = z.infer<typeof ThinkingEffortSchema>;
+
 export const SUPPORTED_LANGUAGES = [
   'English',
   'Simplified Chinese',
@@ -112,10 +115,11 @@ export const ExtensionSettingsSchema = z.object({
   provider: ProviderKindSchema.default('gemini'),
   geminiApiKey: z.string().default(''),
   geminiBaseUrl: z.string().min(1).default('https://generativelanguage.googleapis.com/v1beta'),
-  geminiModel: z.string().min(1).default('gemini-2.5-flash'),
+  geminiModel: z.string().min(1).default('gemini-flash-latest'),
   openaiApiKey: z.string().default(''),
   openaiBaseUrl: z.string().min(1).default('https://api.openai.com/v1'),
-  openaiModel: z.string().min(1).default('gpt-4o-mini'),
+  openaiModel: z.string().min(1).default('gpt-6-luna'),
+  thinkingEffort: ThinkingEffortSchema.default('default'),
   targetLang: SupportedLanguageSchema.default('English'),
   nativeLang: SupportedLanguageSchema.default('Simplified Chinese'),
   cefrLevel: CefrLevelSchema.default('B1'),
@@ -196,6 +200,9 @@ export function parseSettingsWithMigration(raw: unknown): ExtensionSettings {
   }
   if (!ThemeModeSchema.safeParse(migrated.theme).success) {
     delete migrated.theme;
+  }
+  if (!ThinkingEffortSchema.safeParse(migrated.thinkingEffort).success) {
+    delete migrated.thinkingEffort;
   }
 
   const parsed = ExtensionSettingsSchema.safeParse(migrated);

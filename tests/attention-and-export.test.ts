@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { ATTENTION_SCROLL_THRESHOLD_PX, decideRevealAction } from '../src/core/attention';
 import {
   formatAnkiTsv,
+  matchSavedCardIds,
   mergeSavedCards,
   parseExportArchive,
+  semanticCardKey,
   serializeExportArchive,
 } from '../src/core/export';
 import { computeCacheKey, sha256Hex } from '../src/core/hash';
@@ -118,6 +120,76 @@ describe('export / import & Anki TSV (AC-6)', () => {
     expect(cols[3]).not.toContain('\n');
     expect(cols[5]).toContain('(142s)');
   });
+
+  it('normalizes semanticCardKey and matches persisted cards to scene annotations', () => {
+    const keyA = semanticCardKey({
+      lemma: '  Gooseneck Kettle ',
+      target_lang: 'ENGLISH',
+      source_url: 'https://Example.com/post',
+    });
+    const keyB = semanticCardKey({
+      lemma: 'gooseneck kettle',
+      target_lang: 'english',
+      source_url: 'https://example.com/post',
+    });
+    expect(keyA).toBe(keyB);
+
+    const saved = [
+      makeCard({
+        id: 'card-kettle',
+        lemma: 'Gooseneck Kettle',
+        target_lang: 'English',
+        source_url: 'https://www.youtube.com/watch?v=demo',
+      }),
+      makeCard({
+        id: 'card-other-scene',
+        lemma: 'ceramic mug',
+        target_lang: 'English',
+        source_url: 'https://other.example/scene',
+      }),
+    ];
+
+    const matched = matchSavedCardIds(
+      {
+        annotations: [
+          {
+            id: 'pin_01',
+            box: { ymin: 0.4, xmin: 0.4, ymax: 0.7, xmax: 0.6 },
+            term: 'gooseneck kettle',
+            lemma: 'gooseneck kettle',
+            part_of_speech: 'noun',
+            cefr_level: 'C1',
+            pronunciation_ipa: '',
+            native_translation: '细口手冲壶',
+            example_sentence: 'Example.',
+            category: 'object',
+            pedagogical_priority: 0.9,
+            confidence: 0.95,
+          },
+          {
+            id: 'pin_02',
+            box: { ymin: 0.1, xmin: 0.1, ymax: 0.3, xmax: 0.3 },
+            term: 'ceramic mug',
+            lemma: 'ceramic mug',
+            part_of_speech: 'noun',
+            cefr_level: 'B1',
+            pronunciation_ipa: '',
+            native_translation: '陶瓷马克杯',
+            example_sentence: 'Example.',
+            category: 'object',
+            pedagogical_priority: 0.8,
+            confidence: 0.95,
+          },
+        ],
+        targetLang: 'English',
+        sourceUrl: 'https://www.youtube.com/watch?v=demo',
+      },
+      saved,
+    );
+
+    expect(matched.get('pin_01')).toBe('card-kettle');
+    expect(matched.has('pin_02')).toBe(false);
+  });
 });
 
 describe('cache key determinism (AC-7)', () => {
@@ -131,5 +203,15 @@ describe('cache key determinism (AC-7)', () => {
     expect(k1).toBe(k2);
     expect(k1).not.toBe(k3);
     expect(k1).not.toBe(k4);
+  });
+
+  it('distinguishes cache keys by maxItems and defaults omitted maxItems to 8', async () => {
+    const hash = await sha256Hex('image-bytes');
+    const omitted = computeCacheKey({ imageHash: hash, targetLang: 'English', nativeLang: 'Chinese', cefrLevel: 'B1' });
+    const explicit8 = computeCacheKey({ imageHash: hash, targetLang: 'English', nativeLang: 'Chinese', cefrLevel: 'B1', maxItems: 8 });
+    const explicit12 = computeCacheKey({ imageHash: hash, targetLang: 'English', nativeLang: 'Chinese', cefrLevel: 'B1', maxItems: 12 });
+
+    expect(omitted).toBe(explicit8);
+    expect(omitted).not.toBe(explicit12);
   });
 });

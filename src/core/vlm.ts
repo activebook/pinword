@@ -10,6 +10,7 @@ import {
   type Result,
   type SceneAnalysis,
   type SceneAnnotation,
+  type ThinkingEffort,
   type VocabCategory,
 } from './schema';
 import { buildAnalysisPrompt, type BoxCoordinateFormat } from './prompt';
@@ -27,13 +28,53 @@ const GeminiEnvelopeSchema = z.object({
       z.object({
         content: z
           .object({
-            parts: z.array(z.object({ text: z.string().optional() })).optional(),
+            parts: z
+              .array(
+                z.object({
+                  text: z.string().optional(),
+                  thought: z.boolean().optional(),
+                }),
+              )
+              .optional(),
           })
           .optional(),
       }),
     )
     .optional(),
 });
+
+function extractGeminiResponseText(bodyJson: unknown): string | undefined {
+  const envelope = GeminiEnvelopeSchema.safeParse(bodyJson);
+  if (!envelope.success) return undefined;
+  const parts = envelope.data.candidates?.[0]?.content?.parts ?? [];
+  const finalPart = parts.find(
+    (p) => !p.thought && typeof p.text === 'string' && p.text.trim().length > 0,
+  );
+  if (finalPart?.text) return finalPart.text;
+  return parts.find((p) => typeof p.text === 'string' && p.text.trim().length > 0)?.text;
+}
+
+function buildGeminiThinkingConfig(
+  model: string,
+  effort: ThinkingEffort,
+): Record<string, unknown> | undefined {
+  if (effort === 'default') return undefined;
+  if (/gemini-2\.5/i.test(model)) {
+    const budgetMap: Record<Exclude<ThinkingEffort, 'default'>, number> = {
+      minimal: 0,
+      low: 512,
+      medium: 2048,
+      high: 8192,
+    };
+    return { thinkingBudget: budgetMap[effort] };
+  }
+  return { thinkingLevel: effort };
+}
+
+function isOpenAiReasoningModel(model: string): boolean {
+  const bare = model.trim().split('/').pop() ?? model.trim();
+  return /^(?:o[134](?:\b|-)|gpt-[56](?:\b|[.-]))/i.test(bare);
+}
 
 const OpenAiEnvelopeSchema = z.object({
   choices: z
@@ -367,8 +408,18 @@ async function callGemini(
 
   const apiKey = settings.geminiApiKey.trim();
   const base = settings.geminiBaseUrl.trim().replace(/\/+$/, '');
-  const model = encodeURIComponent(settings.geminiModel.trim());
+  const modelName = settings.geminiModel.trim();
+  const model = encodeURIComponent(modelName);
   const url = `${base}/models/${model}:generateContent`;
+  const thinkingConfig = buildGeminiThinkingConfig(modelName, settings.thinkingEffort);
+  const generationConfig: Record<string, unknown> = {
+    temperature: 0.2,
+    responseMimeType: 'application/json',
+    responseSchema: GEMINI_RESPONSE_SCHEMA,
+  };
+  if (thinkingConfig) {
+    generationConfig.thinkingConfig = thinkingConfig;
+  }
 
   let response: Response;
   try {
@@ -394,11 +445,7 @@ async function callGemini(
             ],
           },
         ],
-        generationConfig: {
-          temperature: 0.2,
-          responseMimeType: 'application/json',
-          responseSchema: GEMINI_RESPONSE_SCHEMA,
-        },
+        generationConfig,
       }),
     });
   } catch (error) {
@@ -417,10 +464,7 @@ async function callGemini(
     return err({ kind: 'invalid_response', message: 'Gemini returned malformed JSON envelope.' });
   }
 
-  const envelope = GeminiEnvelopeSchema.safeParse(bodyJson);
-  const text = envelope.success
-    ? envelope.data.candidates?.[0]?.content?.parts?.[0]?.text
-    : undefined;
+  const text = extractGeminiResponseText(bodyJson);
   if (!text) {
     return err({ kind: 'invalid_response', message: 'Gemini response contained no content text.' });
   }
@@ -447,8 +491,36 @@ async function callOpenAiCompatible(
 
   const apiKey = settings.openaiApiKey.trim();
   const base = settings.openaiBaseUrl.trim().replace(/\/+$/, '');
+  const modelName = settings.openaiModel.trim();
   const url = `${base}/chat/completions`;
   const dataUrl = `data:${req.mimeType};base64,${req.imageBase64}`;
+  const effort = settings.thinkingEffort;
+  const payload: Record<string, unknown> = {
+    model: modelName,
+    response_format: { type: 'json_object' },
+    messages: [
+      { role: 'system', content: prompt.systemPrompt },
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: prompt.userPrompt },
+          { type: 'image_url', image_url: { url: dataUrl } },
+        ],
+      },
+    ],
+  };
+
+  if (effort !== 'default') {
+    payload.reasoning_effort = effort === 'minimal' ? 'none' : effort;
+  }
+  const reasoningActive =
+    effort === 'low' ||
+    effort === 'medium' ||
+    effort === 'high' ||
+    (effort === 'default' && isOpenAiReasoningModel(modelName));
+  if (!reasoningActive) {
+    payload.temperature = 0.2;
+  }
 
   let response: Response;
   try {
@@ -458,21 +530,7 @@ async function callOpenAiCompatible(
         'content-type': 'application/json',
         authorization: `Bearer ${apiKey}`,
       },
-      body: JSON.stringify({
-        model: settings.openaiModel.trim(),
-        temperature: 0.2,
-        response_format: { type: 'json_object' },
-        messages: [
-          { role: 'system', content: prompt.systemPrompt },
-          {
-            role: 'user',
-            content: [
-              { type: 'text', text: prompt.userPrompt },
-              { type: 'image_url', image_url: { url: dataUrl } },
-            ],
-          },
-        ],
-      }),
+      body: JSON.stringify(payload),
     });
   } catch (error) {
     const rawMsg = error instanceof Error ? error.message : 'Network request failed';

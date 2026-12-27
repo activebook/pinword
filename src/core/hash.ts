@@ -5,6 +5,7 @@ export interface CacheKeyInput {
   readonly targetLang: string;
   readonly nativeLang: string;
   readonly cefrLevel: CefrLevel;
+  readonly maxItems?: number;
 }
 
 export function computeCacheKey(input: CacheKeyInput): string {
@@ -14,6 +15,7 @@ export function computeCacheKey(input: CacheKeyInput): string {
     input.targetLang.trim().toLowerCase(),
     input.nativeLang.trim().toLowerCase(),
     input.cefrLevel,
+    String(input.maxItems ?? 8),
   ].join('::');
 }
 
