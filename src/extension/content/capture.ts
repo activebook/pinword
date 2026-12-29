@@ -334,24 +334,34 @@ let ytObserver: MutationObserver | null = null;
 
 function createYouTubeIconSvg(rawSvg: string): SVGSVGElement {
   const viewBoxMatch = rawSvg.match(/viewBox="([^"]+)"/);
-  const viewBox = viewBoxMatch?.[1] ?? '0 0 396 455';
+  const viewBox = viewBoxMatch?.[1] ?? '0 0 574 745';
+  const [, , rawW = 0, rawH = 0] = viewBox.trim().split(/\s+/).map(Number);
+  const targetHeight = 22;
+  const targetWidth =
+    Number.isFinite(rawW) && Number.isFinite(rawH) && rawW > 0 && rawH > 0
+      ? ((targetHeight * rawW) / rawH).toFixed(1)
+      : String(targetHeight);
+  const fillRule = rawSvg.match(/fill-rule="([^"]+)"/)?.[1] ?? 'nonzero';
 
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', viewBox);
-  svg.setAttribute('height', '21');
-  svg.setAttribute('width', '18.3');
+  svg.setAttribute('height', String(targetHeight));
+  svg.setAttribute('width', targetWidth);
   svg.setAttribute('aria-hidden', 'true');
   svg.style.cssText = 'display:block;pointer-events:none;';
 
   const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
   group.setAttribute('fill', 'currentColor');
-  group.setAttribute('fill-rule', 'nonzero');
+  group.setAttribute('fill-rule', fillRule);
 
-  for (const match of rawSvg.matchAll(/<path[^>]*\sd="([^"]+)"/g)) {
-    const d = match[1];
+  for (const match of rawSvg.matchAll(/<path\b([^>]*)\/?>/g)) {
+    const attrs = match[1] ?? '';
+    const d = attrs.match(/\bd="([^"]+)"/)?.[1];
     if (!d) continue;
     const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     path.setAttribute('d', d);
+    const pathFill = attrs.match(/\bfill="([^"]+)"/)?.[1];
+    if (pathFill) path.setAttribute('fill', pathFill);
     group.append(path);
   }
 
