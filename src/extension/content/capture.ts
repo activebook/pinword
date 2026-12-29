@@ -1,4 +1,9 @@
 import ytIconSvgRaw from '../../../public/icons/icon_youtube.svg?raw';
+import {
+  computeShortsOverlayOffset,
+  computeViewportIntersectionArea,
+  type SimpleRect,
+} from '../../core/geometry';
 import type { CropRect } from '../messages';
 
 export type VisualTarget =
@@ -100,6 +105,63 @@ export function findVisualTargetAtPoint(x: number, y: number): VisualTarget | nu
   return bestTarget;
 }
 
+function isYouTubeHostname(): boolean {
+  return window.location.hostname.includes('youtube.com');
+}
+
+function isYouTubeShortsPage(): boolean {
+  return isYouTubeHostname() && window.location.pathname.startsWith('/shorts');
+}
+
+function isVideoReady(video: HTMLVideoElement): boolean {
+  return video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0;
+}
+
+function toSimpleRect(el: Element): SimpleRect {
+  const r = el.getBoundingClientRect();
+  return {
+    left: r.left,
+    top: r.top,
+    right: r.right,
+    bottom: r.bottom,
+    width: r.width,
+    height: r.height,
+  };
+}
+
+function isElementVisible(el: Element): boolean {
+  const r = el.getBoundingClientRect();
+  if (r.width <= 0 || r.height <= 0) return false;
+  const style = window.getComputedStyle(el);
+  return style.display !== 'none' && style.visibility !== 'hidden' && style.opacity !== '0';
+}
+
+function findActiveShortsRenderer(): HTMLElement | null {
+  const explicit = document.querySelector<HTMLElement>('ytd-reel-video-renderer[is-active]');
+  if (explicit && isElementVisible(explicit)) return explicit;
+
+  const vw = window.innerWidth || document.documentElement.clientWidth;
+  const vh = window.innerHeight || document.documentElement.clientHeight;
+  let best: HTMLElement | null = null;
+  let bestArea = 0;
+
+  for (const reel of document.querySelectorAll<HTMLElement>('ytd-reel-video-renderer')) {
+    const area = computeViewportIntersectionArea(toSimpleRect(reel), vw, vh);
+    if (area > bestArea) {
+      bestArea = area;
+      best = reel;
+    }
+  }
+  return best;
+}
+
+function resolveShortsVideo(activeReel?: HTMLElement | null): HTMLVideoElement | null {
+  const scoped =
+    activeReel?.querySelector<HTMLVideoElement>('video') ??
+    document.querySelector<HTMLVideoElement>('#shorts-player video');
+  return scoped && isVideoReady(scoped) ? scoped : null;
+}
+
 export function findPrimaryVideo(): HTMLVideoElement | null {
   if (lastContextPoint) {
     const atPoint = document.elementsFromPoint(lastContextPoint.x, lastContextPoint.y);
@@ -110,15 +172,25 @@ export function findPrimaryVideo(): HTMLVideoElement | null {
     }
   }
 
-  const videos = Array.from(document.querySelectorAll('video')).filter(
-    (v) => v.readyState >= 2 && v.videoWidth > 0 && v.videoHeight > 0,
-  );
+  const vw = window.innerWidth || document.documentElement.clientWidth;
+  const vh = window.innerHeight || document.documentElement.clientHeight;
+
+  if (isYouTubeShortsPage()) {
+    const activeVideo = resolveShortsVideo(findActiveShortsRenderer());
+    if (activeVideo && computeViewportIntersectionArea(toSimpleRect(activeVideo), vw, vh) > 0) {
+      return activeVideo;
+    }
+  }
+
+  const videos = Array.from(document.querySelectorAll('video')).filter(isVideoReady);
   if (videos.length === 0) return null;
 
-  // Prefer the largest visible video in the viewport
   videos.sort((a, b) => {
-    const ra = a.getBoundingClientRect();
-    const rb = b.getBoundingClientRect();
+    const ra = toSimpleRect(a);
+    const rb = toSimpleRect(b);
+    const visDiff =
+      computeViewportIntersectionArea(rb, vw, vh) - computeViewportIntersectionArea(ra, vw, vh);
+    if (visDiff !== 0) return visDiff;
     return rb.width * rb.height - ra.width * ra.height;
   });
   return videos[0] ?? null;
@@ -330,13 +402,18 @@ export function startRegionSelection(): Promise<CropRect | null> {
 }
 
 const YT_BTN_ID = 'pinword-yt-pin-btn';
-let ytObserver: MutationObserver | null = null;
+const YT_SHORTS_BTN_ID = 'pinword-yt-shorts-btn';
+const YT_BTN_ATTR = 'data-pinword-yt-btn';
+const SHORTS_BTN_SIZE = 40;
 
-function createYouTubeIconSvg(rawSvg: string): SVGSVGElement {
+let ytObserver: MutationObserver | null = null;
+let ytRafId: number | null = null;
+let ytTeardownListeners: (() => void) | null = null;
+
+function createYouTubeIconSvg(rawSvg: string, targetHeight: number = 22): SVGSVGElement {
   const viewBoxMatch = rawSvg.match(/viewBox="([^"]+)"/);
   const viewBox = viewBoxMatch?.[1] ?? '0 0 574 745';
   const [, , rawW = 0, rawH = 0] = viewBox.trim().split(/\s+/).map(Number);
-  const targetHeight = 22;
   const targetWidth =
     Number.isFinite(rawW) && Number.isFinite(rawH) && rawW > 0 && rawH > 0
       ? ((targetHeight * rawW) / rawH).toFixed(1)
@@ -369,42 +446,422 @@ function createYouTubeIconSvg(rawSvg: string): SVGSVGElement {
   return svg;
 }
 
-export function unmountYouTubeControlButton(): void {
-  ytObserver?.disconnect();
-  ytObserver = null;
-  document.getElementById(YT_BTN_ID)?.remove();
+function isolateButtonEvent(event: Event): void {
+  event.stopPropagation();
 }
 
-export function mountYouTubeControlButton(onTrigger: () => void): void {
-  if (!window.location.hostname.includes('youtube.com')) return;
+function bindCaptureTrigger(
+  btn: HTMLButtonElement,
+  onClickTrigger: () => void,
+): void {
+  btn.addEventListener('pointerdown', isolateButtonEvent);
+  btn.addEventListener('mousedown', isolateButtonEvent);
+  btn.addEventListener('click', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    onClickTrigger();
+  });
+}
 
-  const ensureButton = () => {
-    const controls = document.querySelector('.ytp-right-controls');
-    if (!controls || document.getElementById(YT_BTN_ID)) return;
+function findWatchControlsContainer(): HTMLElement | null {
+  const mainControls = document.querySelector<HTMLElement>('#movie_player .ytp-right-controls');
+  if (mainControls && isElementVisible(mainControls)) return mainControls;
+
+  for (const controls of document.querySelectorAll<HTMLElement>(
+    '.html5-video-player:not(#shorts-player) .ytp-right-controls',
+  )) {
+    if (controls.closest('#video-preview')) continue;
+    if (isElementVisible(controls)) return controls;
+  }
+  return null;
+}
+
+function isTopRightNativeButton(rect: SimpleRect, playerRect: SimpleRect): boolean {
+  return (
+    rect.width >= 20 &&
+    rect.width <= 72 &&
+    rect.height >= 20 &&
+    rect.height <= 72 &&
+    rect.top >= playerRect.top - 8 &&
+    rect.top <= playerRect.top + 96 &&
+    rect.left >= playerRect.left + playerRect.width * 0.45 &&
+    rect.right <= playerRect.right + 12
+  );
+}
+
+function findShortsTopRightFlexGroup(
+  activeReel: HTMLElement | null,
+  playerContainer: HTMLElement,
+  playerRect: SimpleRect,
+  topRightButtons: readonly HTMLButtonElement[],
+): HTMLElement | null {
+  const chromeTop = playerContainer.querySelector<HTMLElement>(
+    '.ytp-overlay-top-right .ytp-chrome-top-buttons',
+  );
+  if (chromeTop && isElementVisible(chromeTop)) {
+    const rect = toSimpleRect(chromeTop);
+    const hasVisibleButton = Array.from(chromeTop.querySelectorAll('button')).some(
+      (b) => !b.hasAttribute(YT_BTN_ATTR) && isElementVisible(b),
+    );
+    if (hasVisibleButton && rect.top >= playerRect.top - 8 && rect.top <= playerRect.top + 96) {
+      return chromeTop;
+    }
+  }
+
+  for (const btn of topRightButtons) {
+    let parent = btn.parentElement;
+    for (let depth = 0; depth < 3 && parent; depth += 1) {
+      if (
+        parent === activeReel ||
+        parent === playerContainer ||
+        parent.id === 'shorts-player' ||
+        parent.id === 'player-container'
+      ) {
+        break;
+      }
+      const style = window.getComputedStyle(parent);
+      const isRowFlex =
+        (style.display === 'flex' || style.display === 'inline-flex') &&
+        style.flexDirection === 'row';
+      if (isRowFlex) {
+        const pr = toSimpleRect(parent);
+        if (pr.width < playerRect.width * 0.65 && pr.left >= playerRect.left + playerRect.width * 0.35) {
+          return parent;
+        }
+      }
+      parent = parent.parentElement;
+    }
+  }
+  return null;
+}
+
+function isTransparentColor(color: string): boolean {
+  const normalized = color.trim().toLowerCase();
+  if (!normalized || normalized === 'transparent') return true;
+  const alphaMatch = normalized.match(/(?:,\s*([\d.]+)|\/\s*([\d.]+))\s*\)$/);
+  const alphaRaw = alphaMatch?.[1] ?? alphaMatch?.[2];
+  return alphaRaw !== undefined && Number(alphaRaw) <= 0.02;
+}
+
+function hasVisualSurface(el: HTMLElement | null): boolean {
+  if (!el) return false;
+  const style = window.getComputedStyle(el);
+  if (!isTransparentColor(style.backgroundColor)) return true;
+  const backdrop = (style.backdropFilter || style.getPropertyValue('-webkit-backdrop-filter')).trim();
+  return backdrop !== '' && backdrop !== 'none';
+}
+
+function isSharedPillContainer(
+  flexGroup: HTMLElement,
+  siblings: readonly HTMLButtonElement[],
+): boolean {
+  if (hasVisualSurface(flexGroup) || hasVisualSurface(flexGroup.parentElement)) {
+    return true;
+  }
+  return siblings.some((btn) => isTransparentColor(window.getComputedStyle(btn).backgroundColor));
+}
+
+function clampButtonDim(value: number, fallback: number = SHORTS_BTN_SIZE): number {
+  if (!Number.isFinite(value) || value <= 0) return fallback;
+  return Math.min(48, Math.max(36, Math.round(value)));
+}
+
+function getInlineButtonSize(
+  siblings: readonly HTMLButtonElement[],
+): { readonly width: number; readonly height: number } {
+  const ref = siblings[0];
+  if (!ref) return { width: SHORTS_BTN_SIZE, height: SHORTS_BTN_SIZE };
+  const rect = ref.getBoundingClientRect();
+  return {
+    width: clampButtonDim(rect.width),
+    height: clampButtonDim(rect.height),
+  };
+}
+
+function hasNonZeroColumnGap(el: HTMLElement): boolean {
+  const gap = window.getComputedStyle(el).columnGap;
+  if (!gap || gap === 'normal') return false;
+  const px = Number.parseFloat(gap);
+  return Number.isFinite(px) && px > 0;
+}
+
+type ShortsButtonMode = 'inline-pill' | 'inline-standalone' | 'overlay';
+
+function applyShortsVisualState(
+  btn: HTMLButtonElement,
+  state: 'rest' | 'hover' | 'active',
+): void {
+  const isPill = btn.dataset.pwSurface === 'pill';
+  if (isPill) {
+    btn.style.background =
+      state === 'active'
+        ? 'rgba(255, 255, 255, 0.24)'
+        : state === 'hover'
+          ? 'rgba(255, 255, 255, 0.14)'
+          : 'transparent';
+    return;
+  }
+  btn.style.background =
+    state === 'active'
+      ? 'rgba(0, 0, 0, 0.68)'
+      : state === 'hover'
+        ? 'rgba(0, 0, 0, 0.58)'
+        : 'rgba(0, 0, 0, 0.36)';
+}
+
+function createShortsButtonElement(
+  onTrigger: (video?: HTMLVideoElement | null) => void,
+): HTMLButtonElement {
+  const btn = document.createElement('button');
+  btn.id = YT_SHORTS_BTN_ID;
+  btn.type = 'button';
+  btn.setAttribute(YT_BTN_ATTR, 'shorts');
+  btn.title = 'Pinword: Pin vocabulary in this Short (Alt+Shift+V)';
+  btn.setAttribute('aria-label', 'Pin vocabulary in this Short');
+  btn.append(createYouTubeIconSvg(ytIconSvgRaw, 20));
+
+  let hovered = false;
+  btn.addEventListener('mouseenter', () => {
+    hovered = true;
+    applyShortsVisualState(btn, 'hover');
+  });
+  btn.addEventListener('mouseleave', () => {
+    hovered = false;
+    applyShortsVisualState(btn, 'rest');
+  });
+  btn.addEventListener('focus', () => applyShortsVisualState(btn, 'hover'));
+  btn.addEventListener('blur', () => applyShortsVisualState(btn, 'rest'));
+  btn.addEventListener('mousedown', () => applyShortsVisualState(btn, 'active'));
+  btn.addEventListener('mouseup', () => applyShortsVisualState(btn, hovered ? 'hover' : 'rest'));
+
+  bindCaptureTrigger(btn, () => {
+    const activeReel = findActiveShortsRenderer();
+    onTrigger(resolveShortsVideo(activeReel));
+  });
+  return btn;
+}
+
+function applyShortsButtonStyle(
+  btn: HTMLButtonElement,
+  mode: ShortsButtonMode,
+  options?: {
+    readonly width?: number;
+    readonly height?: number;
+    readonly marginLeft?: number;
+    readonly top?: number;
+    readonly right?: number;
+  },
+): void {
+  const width = options?.width ?? SHORTS_BTN_SIZE;
+  const height = options?.height ?? SHORTS_BTN_SIZE;
+  const common =
+    `display:inline-flex;align-items:center;justify-content:center;` +
+    `width:${width}px;height:${height}px;padding:0;border:0;` +
+    `border-radius:50%;color:#ffffff;cursor:pointer;` +
+    `transition:background 150ms ease;pointer-events:auto;flex-shrink:0;`;
+
+  if (mode === 'inline-pill') {
+    btn.dataset.pwSurface = 'pill';
+    btn.style.cssText =
+      `${common}position:relative;margin:0;background:transparent;` +
+      `box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;`;
+    return;
+  }
+
+  btn.dataset.pwSurface = 'standalone';
+  const standalone =
+    `${common}background:rgba(0,0,0,0.36);` +
+    `backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);` +
+    `box-shadow:0 1px 3px rgba(0,0,0,0.28);`;
+
+  if (mode === 'inline-standalone') {
+    const marginLeft = options?.marginLeft ?? 0;
+    btn.style.cssText = `${standalone}position:relative;margin:0 0 0 ${marginLeft}px;`;
+    return;
+  }
+
+  const top = options?.top ?? 12;
+  const right = options?.right ?? 12;
+  btn.style.cssText = `${standalone}position:absolute;top:${top}px;right:${right}px;z-index:60;`;
+}
+
+export function unmountYouTubeControlButton(): void {
+  if (ytRafId !== null) {
+    cancelAnimationFrame(ytRafId);
+    ytRafId = null;
+  }
+  ytObserver?.disconnect();
+  ytObserver = null;
+  ytTeardownListeners?.();
+  ytTeardownListeners = null;
+  for (const el of document.querySelectorAll(`[${YT_BTN_ATTR}], #${YT_BTN_ID}, #${YT_SHORTS_BTN_ID}`)) {
+    el.remove();
+  }
+}
+
+export function mountYouTubeControlButton(
+  onTrigger: (video?: HTMLVideoElement | null) => void,
+): void {
+  if (!isYouTubeHostname()) return;
+
+  const ensureWatchButton = () => {
+    const controls = findWatchControlsContainer();
+    if (!controls) return;
+    const existing = document.getElementById(YT_BTN_ID);
+    if (existing && existing.parentElement === controls) return;
+    existing?.remove();
 
     const btn = document.createElement('button');
     btn.id = YT_BTN_ID;
     btn.className = 'ytp-button';
     btn.type = 'button';
+    btn.setAttribute(YT_BTN_ATTR, 'watch');
     btn.title = 'Pinword: Pin vocabulary in this video frame (Alt+Shift+V)';
     btn.setAttribute('aria-label', 'Pin vocabulary in this video frame');
     btn.style.cssText =
       'display:inline-flex;align-items:center;justify-content:center;vertical-align:top;color:inherit;';
+    btn.append(createYouTubeIconSvg(ytIconSvgRaw, 22));
 
-    btn.append(createYouTubeIconSvg(ytIconSvgRaw));
-
-    btn.addEventListener('click', (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      onTrigger();
+    bindCaptureTrigger(btn, () => {
+      const player = btn.closest('.html5-video-player');
+      const video = player?.querySelector<HTMLVideoElement>('video') ?? null;
+      onTrigger(video && isVideoReady(video) ? video : null);
     });
 
     controls.prepend(btn);
   };
 
-  ensureButton();
+  const ensureShortsButton = () => {
+    if (!isYouTubeShortsPage()) {
+      document.getElementById(YT_SHORTS_BTN_ID)?.remove();
+      return;
+    }
+
+    const activeReel = findActiveShortsRenderer();
+    const playerContainer =
+      activeReel?.querySelector<HTMLElement>('#player-container') ??
+      activeReel?.querySelector<HTMLElement>('#shorts-player') ??
+      document.getElementById('shorts-player');
+    if (!playerContainer) return;
+
+    const playerRect = toSimpleRect(playerContainer);
+    if (playerRect.width < 160 || playerRect.height < 200) return;
+
+    const scope = activeReel ?? playerContainer;
+    const topRightButtons = Array.from(scope.querySelectorAll<HTMLButtonElement>('button')).filter(
+      (b) =>
+        !b.hasAttribute(YT_BTN_ATTR) &&
+        isElementVisible(b) &&
+        isTopRightNativeButton(toSimpleRect(b), playerRect),
+    );
+    const topRightRects = topRightButtons.map(toSimpleRect);
+
+    const flexGroup = findShortsTopRightFlexGroup(
+      activeReel,
+      playerContainer,
+      playerRect,
+      topRightButtons,
+    );
+    const existing = document.getElementById(YT_SHORTS_BTN_ID) as HTMLButtonElement | null;
+
+    if (flexGroup) {
+      const siblings = Array.from(flexGroup.querySelectorAll<HTMLButtonElement>('button')).filter(
+        (b) => !b.hasAttribute(YT_BTN_ATTR) && isElementVisible(b),
+      );
+      const sharedPill = isSharedPillContainer(flexGroup, siblings);
+      const mode: ShortsButtonMode = sharedPill ? 'inline-pill' : 'inline-standalone';
+      const surface = sharedPill ? 'pill' : 'standalone';
+      const { width, height } = sharedPill
+        ? getInlineButtonSize(siblings)
+        : { width: SHORTS_BTN_SIZE, height: SHORTS_BTN_SIZE };
+      const marginLeft = sharedPill || hasNonZeroColumnGap(flexGroup) ? 0 : 8;
+      const sizeKey = `${width}x${height}:${marginLeft}`;
+
+      if (
+        existing &&
+        existing.parentElement === flexGroup &&
+        existing.dataset.pwMode === mode &&
+        existing.dataset.pwSurface === surface &&
+        existing.dataset.pwSize === sizeKey
+      ) {
+        return;
+      }
+
+      const btn = existing ?? createShortsButtonElement(onTrigger);
+      btn.dataset.pwMode = mode;
+      btn.dataset.pwSize = sizeKey;
+      delete btn.dataset.pwTop;
+      delete btn.dataset.pwRight;
+      applyShortsButtonStyle(btn, mode, { width, height, marginLeft });
+      flexGroup.append(btn);
+      return;
+    }
+
+    const offset = computeShortsOverlayOffset(playerRect, topRightRects, SHORTS_BTN_SIZE);
+    const topStr = String(offset.top);
+    const rightStr = String(offset.right);
+    const overlaySizeKey = `${SHORTS_BTN_SIZE}x${SHORTS_BTN_SIZE}`;
+
+    if (
+      existing &&
+      existing.parentElement === playerContainer &&
+      existing.dataset.pwMode === 'overlay' &&
+      existing.dataset.pwSurface === 'standalone' &&
+      existing.dataset.pwSize === overlaySizeKey &&
+      existing.dataset.pwTop === topStr &&
+      existing.dataset.pwRight === rightStr
+    ) {
+      return;
+    }
+
+    if (window.getComputedStyle(playerContainer).position === 'static') {
+      playerContainer.style.position = 'relative';
+    }
+    const btn = existing ?? createShortsButtonElement(onTrigger);
+    btn.dataset.pwMode = 'overlay';
+    btn.dataset.pwSize = overlaySizeKey;
+    btn.dataset.pwTop = topStr;
+    btn.dataset.pwRight = rightStr;
+    applyShortsButtonStyle(btn, 'overlay', { top: offset.top, right: offset.right });
+    playerContainer.append(btn);
+  };
+
+  const ensureButtons = () => {
+    ensureWatchButton();
+    ensureShortsButton();
+  };
+
+  const scheduleEnsure = () => {
+    if (ytRafId !== null) return;
+    ytRafId = requestAnimationFrame(() => {
+      ytRafId = null;
+      ensureButtons();
+    });
+  };
+
+  ensureButtons();
+
   if (!ytObserver) {
-    ytObserver = new MutationObserver(() => ensureButton());
-    ytObserver.observe(document.body, { childList: true, subtree: true });
+    ytObserver = new MutationObserver(() => scheduleEnsure());
+    ytObserver.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['is-active'],
+    });
+  }
+
+  if (!ytTeardownListeners) {
+    const onNavigate = () => scheduleEnsure();
+    const onScroll = () => scheduleEnsure();
+    const onResize = () => scheduleEnsure();
+    window.addEventListener('yt-navigate-finish', onNavigate);
+    window.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    window.addEventListener('resize', onResize, { passive: true });
+    ytTeardownListeners = () => {
+      window.removeEventListener('yt-navigate-finish', onNavigate);
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', onResize);
+    };
   }
 }

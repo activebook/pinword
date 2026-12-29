@@ -260,8 +260,11 @@ if (!win.__pinwordInitialized) {
     await executeAnalysis(builder());
   }
 
-  async function triggerVideoCapture(): Promise<void> {
-    const video = findPrimaryVideo();
+  async function triggerVideoCapture(preferredVideo?: HTMLVideoElement | null): Promise<void> {
+    const video =
+      preferredVideo?.isConnected && preferredVideo.readyState >= 2
+        ? preferredVideo
+        : findPrimaryVideo();
     if (!video) {
       overlay.showErrorPill(
         { kind: 'capture_failed', message: 'No active video element found on this page.' },
@@ -416,8 +419,8 @@ if (!win.__pinwordInitialized) {
   };
   const syncYouTubeButton = (enabled: boolean) => {
     if (enabled) {
-      mountYouTubeControlButton(() => {
-        void triggerVideoCapture();
+      mountYouTubeControlButton((video) => {
+        void triggerVideoCapture(video);
       });
     } else {
       unmountYouTubeControlButton();

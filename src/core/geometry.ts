@@ -560,3 +560,58 @@ export function solveSurroundingCallouts(
   placed.sort((a, b) => a.index - b.index);
   return { layoutMode: 'rails', callouts: placed };
 }
+
+export interface SimpleRect {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export function computeViewportIntersectionArea(
+  rect: SimpleRect,
+  viewportWidth: number,
+  viewportHeight: number,
+): number {
+  const overlapWidth = Math.max(0, Math.min(rect.right, viewportWidth) - Math.max(rect.left, 0));
+  const overlapHeight = Math.max(0, Math.min(rect.bottom, viewportHeight) - Math.max(rect.top, 0));
+  return overlapWidth * overlapHeight;
+}
+
+export function computeShortsOverlayOffset(
+  playerRect: SimpleRect,
+  topRightButtons: readonly SimpleRect[],
+  buttonSize: number = 40,
+  margin: number = 12,
+  gap: number = 8,
+): { readonly top: number; readonly right: number } {
+  const candidates = topRightButtons.filter(
+    (btn) =>
+      btn.width >= 20 &&
+      btn.width <= 72 &&
+      btn.height >= 20 &&
+      btn.height <= 72 &&
+      btn.top >= playerRect.top - 8 &&
+      btn.top <= playerRect.top + 96 &&
+      btn.left >= playerRect.left + playerRect.width * 0.45 &&
+      btn.right <= playerRect.right + 12,
+  );
+
+  if (candidates.length === 0) {
+    return { top: margin, right: margin };
+  }
+
+  const avgCenterY =
+    candidates.reduce((sum, btn) => sum + (btn.top + btn.bottom) / 2, 0) / candidates.length;
+  const minLeft = candidates.reduce((min, btn) => Math.min(min, btn.left), candidates[0]!.left);
+  const maxRight = Math.max(margin, Math.round(playerRect.width - buttonSize - margin));
+  const desiredTop = Math.max(6, Math.round(avgCenterY - playerRect.top - buttonSize / 2));
+  const desiredRight = Math.round(playerRect.right - minLeft + gap);
+
+  return {
+    top: desiredTop,
+    right: Math.min(maxRight, Math.max(margin, desiredRight)),
+  };
+}

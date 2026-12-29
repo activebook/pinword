@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   computeIoU,
+  computeShortsOverlayOffset,
+  computeViewportIntersectionArea,
   filterAndDedupeAnnotations,
   normalizeBox,
   solveLabelLayout,
@@ -235,5 +237,72 @@ describe('solveSurroundingCallouts (unobstructed image rails)', () => {
       imageRect: { left: 50, top: 20, width: 400, height: 340 },
     });
     expect(narrow.layoutMode).toBe('tray');
+  });
+});
+
+describe('YouTube Shorts geometry helpers', () => {
+  it('computes viewport intersection area for visible, clipped, and off-screen reels', () => {
+    expect(
+      computeViewportIntersectionArea(
+        { left: 400, top: 50, right: 850, bottom: 850, width: 450, height: 800 },
+        1440,
+        900,
+      ),
+    ).toBe(450 * 800);
+
+    expect(
+      computeViewportIntersectionArea(
+        { left: 400, top: -200, right: 850, bottom: 300, width: 450, height: 500 },
+        1440,
+        900,
+      ),
+    ).toBe(450 * 300);
+
+    expect(
+      computeViewportIntersectionArea(
+        { left: 400, top: 960, right: 850, bottom: 1760, width: 450, height: 800 },
+        1440,
+        900,
+      ),
+    ).toBe(0);
+  });
+
+  it('positions Shorts overlay button beside native top-right controls and falls back cleanly', () => {
+    const player = { left: 100, top: 40, right: 550, bottom: 840, width: 450, height: 800 };
+
+    // No top-right buttons -> default margin corner
+    expect(computeShortsOverlayOffset(player, [])).toEqual({ top: 12, right: 12 });
+
+    // Only top-left controls and lower right-rail controls -> ignored
+    expect(
+      computeShortsOverlayOffset(player, [
+        { left: 112, top: 52, right: 152, bottom: 92, width: 40, height: 40 },
+        { left: 498, top: 500, right: 538, bottom: 540, width: 40, height: 40 },
+      ]),
+    ).toEqual({ top: 12, right: 12 });
+
+    // Sparkle + More cluster at top-right -> aligns center-Y and sits 8px left of sparkle
+    const offset = computeShortsOverlayOffset(
+      player,
+      [
+        { left: 450, top: 54, right: 490, bottom: 94, width: 40, height: 40 },
+        { left: 498, top: 54, right: 538, bottom: 94, width: 40, height: 40 },
+      ],
+      40,
+      12,
+      8,
+    );
+    expect(offset).toEqual({ top: 14, right: 108 });
+
+    // Very narrow viewport -> clamped so button never overflows past left margin
+    const narrowPlayer = { left: 0, top: 0, right: 160, bottom: 400, width: 160, height: 400 };
+    const clamped = computeShortsOverlayOffset(
+      narrowPlayer,
+      [{ left: 72, top: 12, right: 112, bottom: 52, width: 40, height: 40 }],
+      80,
+      12,
+      8,
+    );
+    expect(clamped).toEqual({ top: 6, right: 68 });
   });
 });
