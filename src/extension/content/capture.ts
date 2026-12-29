@@ -412,7 +412,7 @@ let ytTeardownListeners: (() => void) | null = null;
 
 function createYouTubeIconSvg(rawSvg: string, targetHeight: number = 22): SVGSVGElement {
   const viewBoxMatch = rawSvg.match(/viewBox="([^"]+)"/);
-  const viewBox = viewBoxMatch?.[1] ?? '0 0 574 745';
+  const viewBox = viewBoxMatch?.[1] ?? '0 0 594 541';
   const [, , rawW = 0, rawH = 0] = viewBox.trim().split(/\s+/).map(Number);
   const targetWidth =
     Number.isFinite(rawW) && Number.isFinite(rawH) && rawW > 0 && rawH > 0

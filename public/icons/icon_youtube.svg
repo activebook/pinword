@@ -1,8 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 574 745" width="574" height="745" role="img" aria-label="Pinword icon">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 594 541" width="594" height="541" role="img" aria-label="Pinword icon">
   <title>Pinword</title>
-  <desc>White pin silhouette with amber (#f59e0b) center dot on a transparent background, matching the inner mark of the Pinword extension icon.</desc>
+  <desc>White Pin+A silhouette with amber (#f59e0b) center dot, matching the Pinword extension icon.</desc>
   <g fill="#FFFFFF" fill-rule="nonzero">
-    <path d="M 408.5 546 A 286.5 286.5 0 1 0 165.5 546 L 287 744 Z"/>
-    <path fill="#f59e0b" d="M 170.5 286.5 A 116.5 116.5 0 1 1 403.5 286.5 A 116.5 116.5 0 1 1 170.5 286.5 Z"/>
+    <path d="M399,204L395,228L386,258L380,273L364,302L408,378L319,379L274,456L453,456L500,536L589,536Z"/>
+    <path d="M124,31L102,32L79,38L61,51L44,69L32,85L18,111L8,142L4,168L6,208L16,246L38,288L102,399L101,238L89,218L82,189L84,161L91,140L103,120L120,103L147,88L167,83L188,82L210,86L228,94L214,74L201,61L186,50L158,37Z"/>
+    <path d="M196,4L186,4L205,13L224,27L248,52L268,83L275,99L284,131L286,145L286,176L282,197L271,225L259,243L238,263L216,275L190,281L166,280L142,272L142,467L182,535L339,264L347,246L355,220L359,181L357,153L349,118L334,89L310,58L284,36L256,20L229,10Z"/>
+    <path fill="#b8bcc4" d="M349,119L354,133L358,153L360,177L359,200L354,228L341,262L362,299L364,300L372,287L385,258L394,228L398,202Z"/>
+    <path fill="#f59e0b" d="M132.2,182.0A49.2,49.2 0 1,1 230.8,182.0A49.2,49.2 0 1,1 132.2,182.0Z"/>
   </g>
 </svg>
